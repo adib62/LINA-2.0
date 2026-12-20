@@ -1,0 +1,2387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>LINA</title>
+<style>
+:root {
+  --bg: #1e1f22; --panel: #26282c; --raise: #32353a; --line: #41454c;
+  --text: #f5f5f5; --muted: #bcc0c8; --accent: #2f6fde; --link: #8ab4ff;
+  --ok: #8fd6a8; --warn: #f0c36d; --err: #ffa3a3;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; width: 100%; overflow: hidden; }
+body { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: #5a5f68 transparent; }
+
+/* ============ KERANGKA ============ */
+.view { position: absolute; inset: 0; display: none; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
+.view.active { display: flex; }
+.top-bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.top-title { font-size: 18px; font-weight: 650; }
+.conn { display: flex; align-items: center; gap: 6px; margin: 0 auto 0 12px; font-size: 14px; color: var(--muted); }
+.conn::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
+.conn.online::before { background: var(--ok); }
+.nav-btn { min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font-size: 15px; white-space: nowrap; }
+a.nav-btn { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
+.nav-btn:hover { background: var(--raise); }
+.nav-btn.on { background: var(--raise); font-weight: 600; }
+#stopAgentBtn { color: var(--err); }
+#agentFinalizeBtn { background: var(--accent); }
+
+.panel-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.stat { display: flex; flex-direction: column; gap: 3px; }
+.stat-label { font-size: 14px; color: var(--muted); }
+.stat-val { font-size: 15px; overflow-wrap: anywhere; }
+.bar { height: 5px; background: var(--raise); border-radius: 3px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--link); transition: width .8s ease; }
+.divider { height: 1px; background: var(--line); flex-shrink: 0; }
+.badge { font-size: 15px; }
+.badge.ok { color: var(--ok); } .badge.warn { color: var(--warn); } .badge.off { color: var(--muted); }
+
+/* ============ SUARA ============ */
+.v-body { display: flex; flex: 1; min-height: 0; }
+.v-left, .v-right { width: 210px; padding: 20px; display: flex; flex-direction: column; gap: 18px; background: var(--panel); overflow-y: auto; flex-shrink: 0; }
+.v-left { border-right: 1px solid var(--line); }
+.v-right { border-left: 1px solid var(--line); }
+.v-center { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe flex-end; gap: 14px; padding: 16px; overflow-y: auto; position: relative; }
+/* Figur ngisi seluruh area tengah, teks & tombol di atasnya. */
+.v-center > * { position: relative; z-index: 1; }
+.v-center:has(#human.off) { justify-content: safe center; }
+#human { display: block; border: 0; position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .4s; pointer-events: none; }
+#human.ready { opacity: 1; }
+/* Layar penuh: panel hilang, bar atas melayang di atas figur. */
+.full .v-left, .full .v-right, .full .v-input { display: none; }
+.full .top-bar { position: absolute; inset: 0 0 auto; z-index: 3; background: none; border: 0; }
+#askBox { margin: auto; width: min(360px, 90vw); padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }
+#askBox::backdrop { background: rgba(0,0,0,.5); }
+#askBox input { width: 100%; margin: 10px 0 16px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); }
+#askBox div { display: flex; justify-content: flex-end; gap: 8px; }
+#askBox button { padding: 8px 16px; border: 0; border-radius: 8px; background: var(--raise); }
+#askBox button.ok { background: var(--accent); }
+#human.off { display: none; }
+/* Orb lama: cadangan kalau WebGL nggak jalan. */
+#coreCanvas { display: none; flex-shrink: 0; }
+#human.off + #coreCanvas { display: block; }
+.speech, .heard { background: rgba(30,31,34,.78); border-radius: 12px; padding: 8px 16px; }
+.speech { width: fit-content; max-width: min(100%, 680px); text-align: center; font-size: clamp(18px, 2vw, 22px); line-height: 1.5; max-height: 40%; overflow-y: auto; flex-shrink: 0; }
+.speech:empty, .heard:empty { display: none; }
+.heard { max-width: min(100%, 680px); text-align: center; font-size: 15px; color: var(--muted); }
+.mic-btn { width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--raise); }
+.mic-btn:hover { border-color: var(--muted); }
+.mic-btn.active { background: var(--accent); border-color: var(--accent); }
+.mic-status { font-size: 14px; color: var(--muted); }
+.mic-status.active { color: var(--text); }
+.v-input { padding: 10px 16px; border-top: 1px solid var(--line); background: var(--panel); font-size: 14px; color: var(--muted); text-align: center; flex-shrink: 0; overflow-wrap: anywhere; }
+
+/* ============ CHAT ============ */
+.c-body { display: flex; flex: 1; min-height: 0; position: relative; }
+.sidebar { width: 260px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; }
+.sidebar.collapsed { display: none; }
+.sb-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 8px 18px; }
+.sb-label { font-size: 15px; font-weight: 600; }
+.collapse-btn, .expand-btn { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 8px; cursor: pointer; flex-shrink: 0; }
+.collapse-btn:hover, .expand-btn:hover { background: var(--raise); }
+.expand-btn { display: none; margin: 10px 0 0 8px; }
+.expand-btn.visible { display: flex; }
+.threads { flex: 1; padding: 0 8px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.thread { display: flex; align-items: center; border-radius: 8px; font-size: 15px; }
+.thread:hover, .thread.active { background: var(--raise); }
+.thread-name { flex: 1; padding: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.thread.pinned .thread-name::before { content: '📌 '; font-size: 13px; }
+.thread-menu-btn { width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 18px; flex-shrink: 0; }
+.thread-menu-btn:hover { color: var(--text); }
+.sb-divider { display: none; }
+.new-thread { margin: 10px; padding: 11px; border-radius: 8px; background: var(--raise); text-align: center; font-size: 15px; font-weight: 600; cursor: pointer; }
+.new-thread:hover { background: var(--line); }
+.empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
+.empty-icon { display: none; }
+.empty-text { font-size: 15px; color: var(--muted); text-align: center; }
+
+.chat-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.msgs { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 24px max(20px, calc((100% - 820px) / 2)); }
+.msg-row { display: flex; }
+.neon-line { display: none; }
+.msg-content { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: 1; min-width: 0; }
+.msg-row.user .msg-content { align-items: flex-end; }
+.msg-who { font-size: 14px; font-weight: 600; }
+.msg-ts { font-size: 13px; color: var(--muted); margin-left: 8px; }
+.msg-text { line-height: 1.65; max-width: min(100%, 72ch); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-row.user .msg-text { max-width: 85%; background: var(--raise); padding: 9px 15px; border-radius: 12px; }
+.msg-text.err { color: var(--err); }
+.msg-tool { font-size: 14px; color: var(--muted); }
+.msg-file { font-size: 14px; color: var(--link); overflow-wrap: anywhere; }
+.thinking { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.think-dots { display: flex; gap: 5px; }
+.think-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: td 1.2s ease-in-out infinite; }
+.think-dots span:nth-child(2) { animation-delay: .2s; }
+.think-dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes td { 0%,80%,100% { opacity: .3; } 40% { opacity: 1; } }
+.think-text { font-size: 14px; color: var(--muted); }
+
+.inp { display: flex; align-items: center; gap: 8px; width: calc(100% - 24px); max-width: 844px; margin: 0 auto; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; flex-shrink: 0; }
+.inp:focus-within { border-color: var(--link); }
+.inp-plus, .inp-send { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 10px; cursor: pointer; flex-shrink: 0; position: relative; }
+.inp-plus:hover { background: var(--raise); }
+.inp-send { background: var(--accent); }
+.inp-send:hover { background: #3f7ce6; }
+.inp-prompt { display: none; }
+.inp-field { flex: 1; min-width: 0; height: 44px; font-size: 16px; background: none; border: 0; outline: 0; }
+.inp-field::placeholder, .a-revise-input::placeholder { color: var(--muted); opacity: 1; }
+#viewAgent > .inp { margin-bottom: 12px; }
+
+.plus-popup, .model-dd, .ctx { background: var(--raise); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); display: none; z-index: 50; }
+.plus-popup { position: absolute; bottom: calc(100% + 12px); left: 0; min-width: 230px; }
+.model-dd { position: absolute; bottom: calc(100% + 6px); right: 0; width: min(300px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; }
+.plus-popup.open, .model-dd.open, .ctx.open { display: block; }
+.plus-item, .dd-item, .ctx-item { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 8px 12px; border-radius: 7px; font-size: 15px; cursor: pointer; }
+.plus-item:hover, .dd-item:hover, .ctx-item:hover { background: var(--line); }
+.plus-shortcut { margin-left: auto; font-size: 13px; color: var(--muted); }
+.dd-title { font-size: 14px; color: var(--muted); padding: 8px 12px 4px; }
+.dd-item.active { font-weight: 600; }
+.dd-item .check { margin-left: auto; color: var(--link); }
+.dd-divider, .ctx-divider { height: 1px; background: var(--line); margin: 5px 0; }
+
+.model-bar { display: flex; align-items: center; gap: 8px; width: calc(100% - 24px); max-width: 844px; margin: 0 auto; padding: 6px 0 8px; flex-shrink: 0; }
+.model-btn { margin-left: auto; min-width: 0; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 8px; font-size: 14px; cursor: pointer; position: relative; }
+.model-btn:hover { background: var(--raise); }
+#effortLabel { color: var(--muted); }
+.attach-chip { display: none; align-items: center; gap: 8px; min-width: 0; padding: 5px 10px; border-radius: 8px; background: var(--raise); font-size: 14px; overflow-wrap: anywhere; }
+.attach-chip.show { display: flex; }
+.agent-attach-list { display: flex; flex-wrap: wrap; gap: 6px; width: calc(100% - 24px); max-width: 844px; margin: 8px auto; max-height: 25vh; overflow-y: auto; }
+.attach-x { cursor: pointer; padding: 2px 4px; }
+
+/* ============ AGENT ============ */
+.a-body { display: flex; flex: 1; min-height: 0; position: relative; }
+.a-canvas-wrap { flex: 1; position: relative; overflow: hidden; min-width: 0; }
+#agentOrb { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none; transition: opacity .4s, transform .6s ease; }
+#agentOrb.ready { opacity: 1; }
+#agentOrb.small { transform: scale(.5); }
+#agentCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.a-hint, .a-task { position: absolute; left: 16px; right: 16px; z-index: 1; font-size: 15px; pointer-events: none; overflow-wrap: anywhere; }
+.a-hint { bottom: 12px; text-align: center; color: var(--muted); }
+.a-task { top: 14px; max-height: 4.5em; overflow: hidden; }
+.term-panel, .a-result { display: none; flex-direction: column; background: var(--panel); flex-shrink: 0; min-width: 0; }
+.term-panel { width: 320px; border-left: 1px solid var(--line); }
+.a-result { width: min(420px, 40vw); border-right: 1px solid var(--line); }
+.term-panel.open, .a-result.show { display: flex; }
+.term-head, .a-result-head { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); }
+.term-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.term-name, .a-result-title { font-size: 15px; font-weight: 600; }
+.term-role { font-size: 14px; color: var(--muted); }
+.term-close, .close-btn { width: 40px; height: 40px; border: 0; border-radius: 8px; background: none; margin-left: auto; flex-shrink: 0; }
+.term-close:hover, .close-btn:hover { background: var(--raise); }
+#agentFinalizeBtn + .term-close { margin-left: 0; }
+#agentFinalizeBtn[style*="none"] + .term-close { margin-left: auto; }
+.term-prog-wrap { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.term-prog-label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+.term-bar { height: 5px; background: var(--raise); border-radius: 3px; overflow: hidden; }
+.term-bar-fill { height: 100%; transition: width .5s ease; }
+.term-body { flex: 1; min-height: 0; padding: 12px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.term-line { font-size: 14px; overflow-wrap: anywhere; }
+.term-out { padding: 12px 16px; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.6; max-height: 45%; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.a-result-body { flex: 1; min-height: 0; width: 100%; padding: 16px; font-size: 16px; line-height: 1.65; background: none; border: 0; outline: 0; resize: none; }
+.a-result-revise { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+.a-revise-input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.a-revise-btn { width: 44px; height: 44px; border: 0; border-radius: 8px; background: var(--raise); font-size: 18px; }
+button:disabled { opacity: .55; cursor: default; }
+
+/* ============ PENGATURAN ============ */
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; padding: 12px; z-index: 200; }
+.overlay.open { display: flex; }
+.s-panel { width: 440px; max-width: 100%; max-height: 100%; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.s-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; padding: 10px 10px 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.s-title { font-size: 18px; font-weight: 650; }
+.s-bodyw { padding: 20px; display: flex; flex-direction: column; gap: 26px; }
+.s-sec { display: flex; flex-direction: column; gap: 12px; }
+.s-sec-title { font-weight: 600; }
+.s-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.s-label { font-size: 15px; }
+.toggle { width: 46px; height: 26px; border-radius: 13px; background: #5a5f68; position: relative; cursor: pointer; flex-shrink: 0; }
+.toggle.on { background: var(--accent); }
+.toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.toggle.on::after { transform: translateX(20px); }
+.s-select { height: 40px; max-width: 60%; padding: 0 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+.s-note { font-size: 14px; color: var(--muted); }
+.learn-btn { min-height: 40px; padding: 0 14px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+.learn-btn:disabled { opacity: .6; }
+#sesiBox { width: min(560px, 92vw); max-height: 80vh; margin: auto; padding: 18px; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+#sesiBox h2 { font-size: 17px; margin-bottom: 10px; }
+#sesiBox form { display: flex; justify-content: flex-end; margin-top: 12px; }
+#sesiBox form button { min-height: 40px; padding: 0 16px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; }
+.sesi-open { flex: 1; min-width: 0; min-height: 44px; text-align: left; white-space: pre-line; background: none; border: 0; }
+.sesi-open:hover { text-decoration: underline; }
+#learnList { display: flex; flex-direction: column; gap: 8px; }
+#learnList summary { cursor: pointer; font-size: 15px; padding: 4px 0; }
+.learn-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.learn-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.learn-item a { color: var(--accent); }
+
+.ctx { position: fixed; z-index: 300; min-width: 170px; }
+.ctx-item.danger { color: var(--err); }
+
+#toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 11px 16px; background: var(--raise); border: 1px solid var(--line); border-radius: 10px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 400; }
+#toast.show { opacity: 1; }
+#toast.err { color: var(--err); }
+
+/* ============ LAYAR KECIL ============ */
+@media (max-width: 900px) {
+  .v-body { display: grid; grid-template: "c c" 100% "l r" auto / 1fr 1fr; overflow-y: auto; }
+  .v-center { grid-area: c; } .v-left { grid-area: l; } .v-right { grid-area: r; }
+  .v-left, .v-right { width: auto; border: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .sidebar { position: absolute; inset: 0 auto 0 0; width: min(300px, 85vw); z-index: 40; box-shadow: 0 0 0 100vmax rgba(0,0,0,.5); }
+  .c-body { overflow: hidden; }
+  .expand-btn { position: absolute; top: 8px; left: 8px; margin: 0; background: var(--panel); border: 1px solid var(--line); z-index: 5; }
+  .msgs { padding: 60px 16px 20px; }
+  .term-panel, .a-result { position: absolute; inset: 0; width: auto; border: 0; z-index: 20; }
+  .term-panel { z-index: 21; }
+}
+@media (max-width: 600px) {
+  .top-bar { flex-wrap: wrap; padding: 6px 8px; }
+  .top-title { padding-left: 8px; }
+  .conn { flex: 1; }
+  .top-bar::after { content: ''; order: 1; flex-basis: 100%; } .nav-btn[data-m] { order: 2; flex: 1 1 28%; }
+}
+@media (max-height: 480px) {
+  .v-center { gap: 6px; padding: 8px; }
+  .mic-btn { width: 46px; height: 46px; }
+  .v-input { padding: 5px 12px; }
+  .speech { font-size: 16px; }
+}
+@media (min-width: 1900px) { body, .msg-text, .inp-field { font-size: 18px; } .v-left, .v-right { width: 260px; } .sidebar { width: 320px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- ==================== VOICE MODE ==================== -->
+<div class="view active" id="viewVoice">
+  <div class="top-bar">
+    <div class="top-title" data-nama>LINA</div>
+    <div class="conn" id="connVoice">Terputus</div>
+    <button class="nav-btn on" data-m="voice" onclick="switchMode('voice')">Suara</button>
+    <button class="nav-btn" data-m="chat" onclick="switchMode('chat')">Chat</button>
+    <button class="nav-btn" data-m="agent" onclick="switchMode('agent')">Agent</button>
+    <button class="nav-btn" onclick="openSettings()">Pengaturan</button>
+  </div>
+
+  <div class="v-body">
+    <div class="v-left">
+      <div>
+        <div class="panel-title">Sistem</div>
+        <div class="stat">
+          <div class="stat-label">Memori</div>
+          <div class="bar"><div class="bar-fill" id="bar2" style="width:0"></div></div>
+          <div class="stat-val" id="val2">—</div>
+        </div>
+        <div class="stat" style="margin-top:.6rem">
+          <div class="stat-label">CPU</div>
+          <div class="bar"><div class="bar-fill" id="bar3" style="width:0"></div></div>
+          <div class="stat-val" id="val3">—</div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div>
+        <div class="panel-title">Info</div>
+        <div class="stat"><div class="stat-label">Waktu aktif</div><div class="stat-val" id="uptime">00:00:00</div></div>
+        <div class="stat" style="margin-top:.6rem"><div class="stat-label">Status</div><div><span class="badge ok">Aktif</span></div></div>
+        <div class="stat" style="margin-top:.6rem"><div class="stat-label">OS</div><div class="stat-val" id="osLabel">—</div></div>
+      </div>
+    </div>
+
+    <div class="v-center" id="centerPanel">
+      <div class="heard" id="heardText"></div>
+      <iframe id="human" title="Figur LINA" tabindex="-1" aria-hidden="true"></iframe>
+      <canvas id="coreCanvas"></canvas>
+      <div class="speech" id="speechText">Menghubungkan ke backend...</div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+        <button class="mic-btn" id="micBtn" onclick="toggleMic()">
+          <svg id="micIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"/>
+            <path d="M5 10a7 7 0 0014 0"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+            <line x1="8" y1="22" x2="16" y2="22"/>
+          </svg>
+        </button>
+        <div class="mic-status" id="micStatus">Mikrofon mati</div>
+        <button class="learn-btn" id="hushBtn" onclick="hush()" style="visibility:hidden">Stop bicara (Esc)</button>
+      </div>
+    </div>
+
+    <div class="v-right">
+      <div>
+        <div class="panel-title">Layanan</div>
+        <div class="stat"><div class="stat-label">Backend</div><div><span class="badge off" id="svcBackend">Mengecek</span></div></div>
+        <div class="stat" style="margin-top:.6rem"><div class="stat-label">Voicevox</div><div><span class="badge off" id="svcVoice">—</span></div></div>
+        <div class="stat" style="margin-top:.6rem"><div class="stat-label">Vision</div><div><span class="badge off" id="svcVision">—</span></div></div>
+        <div class="stat" style="margin-top:.6rem"><div class="stat-label">Mikrofon</div><div><span class="badge off" id="svcMic">Mati</span></div></div>
+      </div>
+      <div class="divider"></div>
+      <div>
+        <div class="panel-title">Suara</div>
+        <div class="stat"><div class="stat-label">Mesin suara</div><div class="stat-val">Voicevox</div></div>
+        <div class="stat" style="margin-top:.6rem"><div class="stat-label">Karakter suara</div><div class="stat-val" id="spkLabel">—</div></div>
+        <div class="stat" style="margin-top:.6rem"><div class="stat-label">Model</div><div class="stat-val" id="modelLabelVoice">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="v-input">
+    <div class="v-line" id="voiceLog">Tekan tombol mikrofon, lalu ucapkan "<span data-nama>LINA</span> chat mode".</div>
+  </div>
+</div>
+
+<!-- ==================== CHAT MODE ==================== -->
+<div class="view" id="viewChat">
+  <div class="top-bar">
+    <div class="top-title" data-nama>LINA</div>
+    <div class="conn" id="connChat">Terputus</div>
+    <button class="nav-btn" data-m="voice" onclick="switchMode('voice')">Suara</button>
+    <button class="nav-btn on" data-m="chat" onclick="switchMode('chat')">Chat</button>
+    <button class="nav-btn" data-m="agent" onclick="switchMode('agent')">Agent</button>
+    <button class="nav-btn" onclick="openSettings()">Pengaturan</button>
+  </div>
+
+  <div class="c-body">
+    <div class="sidebar" id="sidebar">
+      <div class="sb-head">
+        <span class="sb-label">Daftar chat</span>
+        <div class="collapse-btn" onclick="toggleSidebar()" title="Tutup sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </div>
+      </div>
+      <div class="threads" id="threadList">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon">💬</div>
+          <div class="empty-text">Belum ada chat.<br>Tekan Chat baru untuk mulai.</div>
+        </div>
+      </div>
+      <div class="sb-divider"></div>
+      <div class="new-thread" onclick="newThread()">Chat baru</div>
+    </div>
+
+    <div class="expand-btn" id="expandBtn" onclick="toggleSidebar()" title="Buka sidebar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+
+    <div class="chat-area">
+      <div class="msgs" id="msgs"></div>
+
+      <div class="inp">
+        <div class="inp-plus" id="plusBtn" onclick="togglePlus(event)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <div class="plus-popup" id="plusPopup">
+            <div class="plus-item" onclick="pickFile('file')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+              Tambah file
+              <span class="plus-shortcut">Ctrl U</span>
+            </div>
+            <div class="plus-item" onclick="pickFile('image')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              Tambah foto
+            </div>
+            <div class="plus-item" onclick="takeScreenshot()">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              Ambil screenshot
+            </div>
+          </div>
+        </div>
+
+        <div class="inp-prompt">&gt;_</div>
+        <input class="inp-field" id="inputField" type="text" placeholder="Tulis pesan ke LINA" autocomplete="off" />
+        <input type="file" id="fileInput" style="display:none" />
+        <input type="file" id="imageInput" accept="image/*" style="display:none" />
+
+        <div class="inp-send" onclick="sendMessage()" title="Kirim">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="model-bar">
+        <div class="attach-chip" id="attachChip">
+          <span id="attachName"></span>
+          <span class="attach-x" onclick="clearAttachment()">✕</span>
+        </div>
+        <div class="model-btn" id="modelBtn" onclick="toggleModelDd(event)">
+          <span id="modelLabel">—</span>
+          <span id="effortLabel">Medium</span>
+          <span class="chevron">▾</span>
+          <div class="model-dd" id="modelDd">
+            <div class="dd-title">Model</div>
+            <div id="modelItems"></div>
+            <div class="dd-divider"></div>
+            <div class="dd-title">Effort</div>
+            <div class="dd-item" onclick="cycleEffort(event)">
+              Effort<span class="check" id="effortDdLabel">Medium ›</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== AGENT MODE ==================== -->
+<div class="view" id="viewAgent">
+  <div class="top-bar">
+    <div class="top-title" data-nama>LINA</div>
+    <div class="conn" id="connAgent">Terputus</div>
+    <button class="nav-btn" onclick="openSessions()">Riwayat</button>
+    <button class="nav-btn" id="stopAgentBtn" onclick="stopAgent()" style="display:none">Stop</button>
+    <button class="nav-btn" data-m="voice" onclick="switchMode('voice')">Suara</button>
+    <button class="nav-btn" data-m="chat" onclick="switchMode('chat')">Chat</button>
+    <button class="nav-btn on" data-m="agent" onclick="switchMode('agent')">Agent</button>
+    <button class="nav-btn" onclick="openSettings()">Pengaturan</button>
+  </div>
+
+  <div class="a-body">
+    <div class="a-result" id="agentResult">
+      <div class="a-result-head">
+        <div class="a-result-title" id="agentResultTitle">Hasil akhir</div>
+        <button class="nav-btn" id="agentFinalizeBtn" onclick="finalizeAgent()" style="display:none;margin-left:auto">Simpan Word</button>
+        <a class="nav-btn" id="agentFileLink" target="_blank" style="display:none;margin-left:auto;background:var(--raise)">Unduh Word</a>
+        <button class="term-close" onclick="closeAgentResult()" title="Tutup">✕</button>
+      </div>
+      <textarea class="a-result-body" id="agentResultBody" readonly></textarea>
+      <div class="a-result-revise" id="agentReviseRow" style="display:none">
+        <input class="a-revise-input" id="agentReviseInput" type="text" placeholder="Feedback revisi... (misal: kurang formal)" autocomplete="off" />
+        <button class="a-revise-btn" id="agentReviseBtn" onclick="requestRevision()" title="Minta LINA revisi draft ini">↻</button>
+      </div>
+    </div>
+
+    <div class="a-canvas-wrap" id="agentWrap">
+      <div class="a-task" id="agentTask"></div>
+      <iframe id="agentOrb" title="Orb" tabindex="-1" aria-hidden="true"></iframe>
+      <canvas id="agentCanvas"></canvas>
+      <div class="a-hint" id="agentHint">Ketik tugas kuliahmu di bawah — <span data-nama>LINA</span> akan memecahnya jadi beberapa sub-agent.</div>
+    </div>
+
+    <div class="term-panel" id="termPanel">
+      <div class="term-head">
+        <div class="term-dot" id="termDot"></div>
+        <div style="min-width:0">
+          <div class="term-name" id="termName">AGENT</div>
+          <div class="term-role" id="termRole"></div>
+        </div>
+        <button class="term-close" onclick="closeTerm()">✕</button>
+      </div>
+      <div class="term-prog-wrap">
+        <div class="term-prog-label"><span>Progres</span><span id="termPct">0%</span></div>
+        <div class="term-bar"><div class="term-bar-fill" id="termBarFill"></div></div>
+      </div>
+      <div class="term-body" id="termBody"></div>
+      <div class="term-out" id="termOut" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="agent-attach-list" id="agentAttachList"></div>
+  <input type="file" id="agentFileInput" multiple style="display:none" />
+
+  <div class="inp">
+    <div class="inp-plus" onclick="pickAgentFiles()" title="Lampirkan file (PDF/Word/PowerPoint/Excel/teks/foto, bisa lebih dari satu) biar agent tau konteks tugasnya">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+    </div>
+    <div class="inp-prompt">&gt;_</div>
+    <input class="inp-field" id="agentInput" type="text" placeholder="Contoh: buatkan kerangka makalah tentang dampak AI di pendidikan" autocomplete="off" />
+    <div class="inp-send" onclick="runAgent()" title="Jalankan">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <polygon points="5 3 19 12 5 21 5 3"/>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SETTINGS ==================== -->
+<div class="overlay" id="settingsOverlay">
+  <div class="s-panel">
+    <div class="s-head">
+      <div class="s-title">Pengaturan</div>
+      <button class="close-btn" onclick="closeSettings()">✕</button>
+    </div>
+    <div class="s-bodyw">
+      <div class="s-sec">
+        <div class="s-sec-title">Suara</div>
+        <div class="s-row"><div class="s-label">Asisten</div>
+          <select class="s-select" id="setPersona" onchange="saveSetting('persona', this.value)">
+            <option value="lina">LINA (cewek)</option><option value="kaito">KAITO (cowok)</option>
+          </select>
+        </div>
+        <div class="s-row"><div class="s-label">Suara <span data-nama>LINA</span></div>
+          <select class="s-select" id="setSpeaker" onchange="saveSetting(speakerKey(), parseInt(this.value))"></select>
+        </div>
+        <div class="s-row"><div class="s-note" id="voiceCredit"></div>
+          <button class="learn-btn" id="voiceTry" onclick="tryVoice()">Coba</button>
+        </div>
+        <div class="s-note">Ekspresinya (senang, sedih, marah, dan lainnya) otomatis ngikutin obrolan.</div>
+        <div class="s-row"><div class="s-label">Bicara otomatis</div>
+          <div class="toggle" id="setAutoSpeak" onclick="toggleSetting('autoSpeak', this)"></div>
+        </div>
+        <div class="s-note">Bicara otomatis mati = <span data-nama>LINA</span> tetap menjawab teks, tapi tidak bersuara.</div>
+        <div class="s-row"><div class="s-label">Bisa dipotong lewat suara</div>
+          <div class="toggle" id="setBarge" onclick="toggleSetting('bargeIn', this)"></div>
+        </div>
+        <div class="s-note">Ngomong aja pas <span data-nama>LINA</span> lagi bicara, nanti dia berhenti dan dengerin. Kalau dia malah kepotong suaranya sendiri, matiin ini atau pakai headset. Tombol Esc selalu bisa dipakai. Khusus aplikasi desktop.</div>
+        <div class="s-row"><div class="s-label">Panggil pakai nama</div>
+          <div class="toggle" id="setPanggil" onclick="toggleSetting('panggilNama', this)"></div>
+        </div>
+        <div class="s-note">Mic nyala terus dari awal, tapi <span data-nama>LINA</span> baru jawab kalau namanya disebut ("<span data-nama>LINA</span>, lagi apa?"). Abis itu obrolannya nyambung tanpa manggil nama lagi, sampai lu diem sekitar 40 detik. Khusus aplikasi desktop.</div>
+        <div class="s-row"><div class="s-label">Mic lebih akurat (Groq)</div>
+          <div class="toggle" id="setStt" onclick="toggleSetting('sttCloud', this)"></div>
+        </div>
+        <div class="s-note" id="sttNote">Suara lu dikirim ke server Groq buat diubah jadi teks. Lebih akurat dari mic di laptop, tapi butuh internet.</div>
+      </div>
+
+      <div class="s-sec">
+        <div class="s-sec-title">Tampilan</div>
+        <div class="s-row"><div class="s-label">Sembunyikan panel</div>
+          <div class="toggle" id="setFull" onclick="toggleFull()"></div>
+        </div>
+        <div class="s-note">Di mode suara bisa juga pencet tombol H.</div>
+      </div>
+
+      <div class="s-sec">
+        <div class="s-sec-title">Vision</div>
+        <div class="s-row"><div class="s-label">Izin kamera</div>
+          <div class="toggle" id="setWebcam" onclick="toggleSetting('webcam', this)"></div>
+        </div>
+        <div class="s-note">Kamera selalu mati. Nyala sebentar cuma pas kamu bilang "coba liat ini", lalu mati lagi.</div>
+      </div>
+
+      <div class="s-sec">
+        <div class="s-sec-title">Inisiatif</div>
+        <div class="s-row"><div class="s-label">Nyeletuk sendiri</div>
+          <div class="toggle" id="setInitiative" onclick="toggleSetting('initiativeEnabled', this)"></div>
+        </div>
+        <div class="s-note">Kalau nyala, <span data-nama>LINA</span> akan ingetin reminder/jadwal sendiri tanpa diminta. Bisa juga bilang "jangan ganggu dulu" langsung ke <span data-nama>LINA</span>.</div>
+        <div class="s-row"><div class="s-label">Sapaan pagi</div>
+          <div class="toggle" id="setSapa" onclick="toggleSetting('sapaPagi', this)"></div>
+        </div>
+        <div class="s-row"><div class="s-label">Mulai jam</div>
+          <select class="s-select" id="setJamSapa" onchange="saveSetting('jamSapaPagi', this.value)">
+            <option>05:00</option><option>06:00</option><option>07:00</option><option>08:00</option><option>09:00</option><option>10:00</option>
+          </select>
+        </div>
+        <div class="s-row"><div class="s-label">Kota buat cuaca</div>
+          <input class="s-select" id="setKota" placeholder="misal: Jakarta" maxlength="60" onchange="saveSetting('kota', this.value.trim())">
+        </div>
+        <div class="s-note">Sekali sehari, pas <span data-nama>LINA</span> pertama kebuka setelah jam itu (sampai jam 12 siang): jadwal dan pengingat hari ini, plus cuaca kalau kotanya diisi. Nama kotanya dikirim ke Open-Meteo.</div>
+      </div>
+
+      <div class="s-sec">
+        <div class="s-sec-title">Belajar mandiri</div>
+        <div class="s-row"><div class="s-label">Belajar sendiri</div>
+          <div class="toggle" id="setLearning" onclick="toggleSetting('learningEnabled', this)"></div>
+        </div>
+        <div class="s-row"><div class="s-label">Batas panggilan AI per hari</div>
+          <select class="s-select" id="setLearnLimit" onchange="saveSetting('learningDailyLimit', parseInt(this.value))">
+            <option value="10">10</option><option value="30">30</option><option value="60">60</option><option value="100">100</option>
+          </select>
+        </div>
+        <div class="s-note" id="learnStatus"></div>
+        <div class="s-row"><div class="s-label">Hasil belajar</div>
+        </div>
+        <div id="learnList"></div>
+        <div class="s-row"><div class="s-label">Usulan cara ngobrol</div>
+          <button class="learn-btn" id="usulBtn" onclick="mintaUsulan()">Bikin usulan sekarang</button>
+        </div>
+        <div id="usulList"></div>
+        <div class="s-note">Seminggu sekali <span data-nama>LINA</span> ngusulin cara ngobrol baru dari obrolan kalian. Baru dipakai kalau lu klik Terima, terus ditulis ke catatan "conversation-style" di Obsidian (bisa diedit atau dihapus di sana).</div>
+        <div class="s-note"><span data-nama>LINA</span> belajar otomatis dari obrolan dan Wikipedia saat kamu diam 3 menit, lalu ringkasannya masuk ke Obsidian (folder "LINA Belajar"). Kata kunci pencarian terkirim ke Wikipedia.</div>
+      </div>
+
+      <div class="s-sec">
+        <div class="s-sec-title">Sistem</div>
+        <div class="s-row"><div class="s-label">Model</div>
+          <select class="s-select" id="setModel" onchange="saveSetting('model', this.value)"></select>
+        </div>
+        <div class="s-row"><div class="s-label">Effort</div>
+          <select class="s-select" id="setEffort" onchange="saveSetting('effort', this.value)">
+            <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+          </select>
+        </div>
+        <div class="s-row"><div class="s-label">Kirim hasil Agent ke Telegram</div>
+          <div class="toggle" id="setTelegram" onclick="toggleSetting('telegramNotif', this)"></div>
+        </div>
+        <div class="s-note">Butuh TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID di backend/.env.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="ctx" id="ctxMenu">
+  <div class="ctx-item" id="ctxPin" onclick="ctxAction('pin')">📌 Pin Chat</div>
+  <div class="ctx-item" onclick="ctxAction('rename')">✏️ Rename</div>
+  <div class="ctx-divider"></div>
+  <div class="ctx-item danger" onclick="ctxAction('delete')">🗑️ Delete</div>
+</div>
+
+<div id="toast"></div>
+
+<dialog id="sesiBox"><h2>Riwayat tugas</h2><div id="sesiList"></div><form method="dialog"><button>Tutup</button></form></dialog>
+
+<dialog id="askBox"><form method="dialog"><label id="askLabel" for="askInput"></label><input id="askInput" autocomplete="off"><div><button type="button" onclick="askBox.close()">Batal</button><button value="ok" class="ok">Simpan</button></div></form></dialog>
+
+<script src="mic-lokal.js"></script>
+<script>
+/* =====================================================================
+   KONFIG & UTIL
+   ===================================================================== */
+const API = location.protocol.startsWith('http') ? location.origin : 'http://localhost:5000';
+
+const WS_URL = API.replace(/^http/, 'ws');
+
+function ts() { return new Date().toTimeString().slice(0, 8); }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+/* Markdown ringan buat balasan LINA: **tebal** dan *miring*. Di-escape dulu, jadi HTML dari LLM tetap aman. */
+const MD_BOLD = /\*\*(?=\S)(.+?)(?<=\S)\*\*/g;
+const MD_ITALIC = /(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=\S)\*(?![\w*])/g;
+function fmt(s) { return esc(s).replace(MD_BOLD, '<strong>$1</strong>').replace(MD_ITALIC, '<em>$1</em>'); }
+/* Versi polos buat mode voice: tandanya dibuang. */
+function plain(s) { return String(s).replace(MD_BOLD, '$1').replace(MD_ITALIC, '$1'); }
+
+/* Pengganti prompt(), yang gak ada di aplikasi desktop. */
+function ask(label, value = '') {
+  const box = document.getElementById('askBox'), input = document.getElementById('askInput');
+  document.getElementById('askLabel').textContent = label;
+  input.value = value;
+  box.returnValue = '';
+  box.showModal();
+  input.select();
+  return new Promise(done => { box.onclose = () => done(box.returnValue === 'ok' ? input.value : null); });
+}
+
+let toastTimer = null;
+function toast(msg, isErr) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.toggle('err', !!isErr);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+async function api(path, options) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    throw Object.assign(new Error(data.error || (data.aborted ? 'Dibatalkan.' : `HTTP ${res.status}`)), { aborted: !!data.aborted });
+  }
+  return data;
+}
+
+/* =====================================================================
+   STATE
+   ===================================================================== */
+let settings = null;
+function nama() { return settings && settings.persona === 'kaito' ? 'KAITO' : 'LINA'; }
+let models = [];
+let currentMode = 'voice';
+const EFFORTS = ['low', 'medium', 'high'];
+const EFFORT_LABEL = { low: 'Low', medium: 'Medium', high: 'High' };
+
+/* =====================================================================
+   MODE SWITCHING
+   ===================================================================== */
+function switchMode(mode, silent) {
+  if (mode === currentMode) return;
+
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById({ voice: 'viewVoice', chat: 'viewChat', agent: 'viewAgent' }[mode]).classList.add('active');
+    currentMode = mode;
+
+    resizeAll();
+    if (mode === 'chat') document.getElementById('inputField').focus();
+    if (mode === 'agent') document.getElementById('agentInput').focus();
+
+    if (!silent) api('/api/settings', { method: 'POST', body: JSON.stringify({ mode }) }).catch(() => {});
+}
+
+/* =====================================================================
+   WEBSOCKET
+   ===================================================================== */
+let ws = null, wsRetry = null;
+
+function setConn(online) {
+  ['connVoice', 'connChat', 'connAgent'].forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.toggle('online', online);
+    el.textContent = online ? 'Terhubung' : 'Terputus';
+  });
+  const b = document.getElementById('svcBackend');
+  b.textContent = online ? 'Terhubung' : 'Terputus';
+  b.className = 'badge ' + (online ? 'ok' : 'off');
+}
+
+function connectWS() {
+  try { ws = new WebSocket(WS_URL); } catch { return scheduleReconnect(); }
+
+  ws.onopen = () => { setConn(true); clearTimeout(wsRetry); };
+  ws.onclose = () => { setConn(false); scheduleReconnect(); };
+  ws.onerror = () => {};
+
+  ws.onmessage = ev => {
+    let data;
+    try { data = JSON.parse(ev.data); } catch { return; }
+
+    if (data.status === 'MODE_SWITCH' && data.mode) return switchMode(data.mode, true);
+
+    if (data.status === 'SETTINGS_UPDATE' && data.settings) {
+      settings = data.settings;
+      applySettingsToUI();
+      return;
+    }
+
+    if (data.status === 'AGENT_UPDATE' && data.session) return onAgentUpdate(data.session);
+
+    if (data.status === 'INITIATIVE') return onInitiative(data);
+
+    if (data.status === 'USULAN_GAYA') return toast(`${nama()} punya ${data.jumlah} usulan cara ngobrol baru. Cek di Pengaturan, bagian Belajar mandiri.`);
+
+    if (data.status === 'SPEAKING') {
+      if (data.userVoice) document.getElementById('heardText').textContent = `"${data.userVoice}"`;
+      if (data.jarvisResponse) {
+        document.getElementById('speechText').textContent = plain(data.jarvisResponse);
+        document.getElementById('voiceLog').textContent = 'Menunggu perintah berikutnya...';
+      }
+      if (data.audioBase64) playAudio(data.audioBase64);
+    }
+
+    // Lanjutan kalimat dari jawaban yang sama: diputar setelah yang sekarang selesai.
+    if (data.status === 'SPEAKING_MORE' && data.audioBase64) antreAudio(data.audioBase64);
+  };
+}
+
+function scheduleReconnect() {
+  clearTimeout(wsRetry);
+  wsRetry = setTimeout(connectWS, 2500);
+}
+
+/* =====================================================================
+   INISIATIF — LINA menyampaikan sesuatu tanpa diminta (reminder/kalender)
+   ===================================================================== */
+function onInitiative(data) {
+  const text = data.indo || '';
+  if (!text) return;
+
+  toast('💭 ' + text);
+
+  if (currentMode === 'voice') {
+    document.getElementById('heardText').textContent = '';
+    document.getElementById('speechText').textContent = plain(text);
+  } else if (currentMode === 'chat' && activeThreadId) {
+    addMsg('lina', text, null, '<div class="msg-tool">💭 teringat sendiri</div>');
+  }
+
+  if (data.audioBase64) playAudio(data.audioBase64);
+
+  if (window.Notification && Notification.permission === 'granted') {
+    try { new Notification(nama(), { body: text }); } catch (e) {}
+  }
+}
+
+/* =====================================================================
+   AUDIO
+   ===================================================================== */
+let audioCtx = null, analyser = null, currentAudio = null;
+let voiceAmp = 0, linaSpeaking = false, antreanAudio = [];
+
+function initAudioEngine() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+/* Aplikasi desktop: mic tetap nyala pas asisten ngomong, biar bisa dipotong. Selain itu
+   mic dimatikan sementara supaya dia tidak mendengar suaranya sendiri. */
+function bisaDipotong() { return SR === MicLokal && settings && settings.bargeIn; }
+
+function setSpeaking(on) {
+  linaSpeaking = on;
+  if (!on) sesiSampai = Math.max(sesiSampai, Date.now() + SESI_MS);
+  if (!on) voiceAmp = 0;
+  document.getElementById('hushBtn').style.visibility = on ? 'visible' : 'hidden';
+  if (!recognition) return;
+  recognition.asistenBicara = on;
+  if (on && micOn && !bisaDipotong()) { try { recognition.abort(); } catch (e) {} }
+  if (!on && micOn) setTimeout(() => {
+    if (micOn && !linaSpeaking && !recRunning) { try { recognition.start(); } catch (e) {} }
+  }, 300);
+}
+
+function antreAudio(b64) {
+  if (currentAudio) antreanAudio.push(b64);
+  else playAudio(b64, true);
+}
+
+function stopAudio() {
+  antreanAudio = [];
+  if (!currentAudio) return;
+  currentAudio.pause();
+  currentAudio = null;
+  setSpeaking(false);
+}
+
+/* Suruh diam: suaranya berhenti, dan jawaban yang masih dibuat dibatalkan. */
+function hush() {
+  stopAudio();
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'INTERRUPT' }));
+}
+
+function playAudio(b64, lanjutan = false) {
+  initAudioEngine();
+  if (!lanjutan) stopAudio();
+
+  const audio = new Audio(`data:audio/wav;base64,${b64}`);
+  currentAudio = audio;
+  setSpeaking(true);
+
+  try {
+    const src = audioCtx.createMediaElementSource(audio);
+    src.connect(analyser);
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+
+    const tick = () => {
+      if (audio.ended || audio.paused) return;
+      analyser.getByteFrequencyData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i];
+      voiceAmp = (sum / buf.length) / 255;
+      requestAnimationFrame(tick);
+    };
+    audio.onplay = tick;
+  } catch (e) {}
+
+  const selesai = () => {
+    if (currentAudio !== audio) return;
+    currentAudio = null;
+    if (antreanAudio.length) return playAudio(antreanAudio.shift(), true);
+    setSpeaking(false);
+  };
+  audio.onended = selesai;
+  audio.onerror = selesai;
+  audio.play().catch(selesai);
+}
+
+/* =====================================================================
+   VOICE MODE — 3D CORE
+   ===================================================================== */
+const coreCanvas = document.getElementById('coreCanvas');
+const coreCtx = coreCanvas.getContext('2d');
+let t = 0;
+
+function resizeCore() {
+  const c = document.getElementById('centerPanel');
+  if (!c.offsetWidth) return;
+  const size = Math.max(90, Math.min(c.offsetWidth * .8, c.offsetHeight * .45, 420));
+  coreCanvas.width = size;
+  coreCanvas.height = size;
+}
+
+const PHI = (1 + Math.sqrt(5)) / 2;
+const icoVerts = [
+  [-1,PHI,0],[1,PHI,0],[-1,-PHI,0],[1,-PHI,0],
+  [0,-1,PHI],[0,1,PHI],[0,-1,-PHI],[0,1,-PHI],
+  [PHI,0,-1],[PHI,0,1],[-PHI,0,-1],[-PHI,0,1]
+].map(v => { const l = Math.sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]); return v.map(x => x / l * 52); });
+
+const icoEdges = [
+  [0,1],[0,5],[0,7],[0,10],[0,11],[1,5],[1,7],[1,8],[1,9],
+  [2,3],[2,4],[2,6],[2,10],[2,11],[3,4],[3,6],[3,8],[3,9],
+  [4,5],[4,9],[4,11],[5,9],[5,11],[6,7],[6,8],[6,10],
+  [7,8],[7,10],[8,9],[10,11]
+];
+
+const cloudPts = [];
+for (let i = 0; i < 220; i++) {
+  const th = Math.acos(1 - 2 * (i + .5) / 220);
+  const ph = Math.PI * (1 + Math.sqrt(5)) * i;
+  cloudPts.push([
+    Math.sin(th) * Math.cos(ph) * 68,
+    Math.sin(th) * Math.sin(ph) * 68,
+    Math.cos(th) * 68
+  ]);
+}
+
+function rot3(x, y, z, rx, ry) {
+  const y1 = y * Math.cos(rx) - z * Math.sin(rx);
+  const z1 = y * Math.sin(rx) + z * Math.cos(rx);
+  return [x * Math.cos(ry) + z1 * Math.sin(ry), y1, -x * Math.sin(ry) + z1 * Math.cos(ry)];
+}
+
+function drawCore(time) {
+  const W = coreCanvas.width, H = coreCanvas.height;
+  if (!W) return;
+  coreCtx.clearRect(0, 0, W, H);
+
+  const CX = W / 2, CY = H / 2;
+  const sc = (W / 280) * (1 + voiceAmp * .18);
+  const spin = linaSpeaking ? 1.9 : 1;
+  const rx = time * .28 * spin, ry = time * .42 * spin;
+
+  const proj = (x, y, z) => {
+    const fov = 220 * sc;
+    const s = fov / (fov + z * sc);
+    return [CX + x * sc * s, CY + y * sc * s, s * sc];
+  };
+
+  const cp = cloudPts.map(v => {
+    const r = rot3(v[0], v[1], v[2], rx, ry);
+    const p = proj(r[0], r[1], r[2]);
+    return { px: p[0], py: p[1], ps: p[2], z: r[2] };
+  }).sort((a, b) => a.z - b.z);
+
+  for (const p of cp) {
+    const a = Math.max(.04, (p.z + 75) / 150);
+    coreCtx.beginPath();
+    coreCtx.arc(p.px, p.py, Math.max(.5, p.ps * .5), 0, 7);
+    coreCtx.fillStyle = `rgba(138,180,255,${(a * .7).toFixed(2)})`;
+    coreCtx.fill();
+  }
+
+  const vp = icoVerts.map(v => {
+    const r = rot3(v[0], v[1], v[2], rx, ry);
+    const p = proj(r[0], r[1], r[2]);
+    return { px: p[0], py: p[1], ps: p[2], z: r[2] };
+  });
+
+  icoEdges.map(e => ({ a: e[0], b: e[1], z: (vp[e[0]].z + vp[e[1]].z) / 2 }))
+    .sort((x, y) => x.z - y.z)
+    .forEach(e => {
+      const al = Math.min(1, Math.max(.06, (e.z + 60) / 120) * (1 + voiceAmp));
+      coreCtx.beginPath();
+      coreCtx.moveTo(vp[e.a].px, vp[e.a].py);
+      coreCtx.lineTo(vp[e.b].px, vp[e.b].py);
+      coreCtx.strokeStyle = `rgba(255,255,255,${al.toFixed(2)})`;
+      coreCtx.lineWidth = .9;
+      coreCtx.stroke();
+    });
+
+  for (const v of vp) {
+    const a = Math.max(.1, (v.z + 60) / 120);
+    coreCtx.beginPath();
+    coreCtx.arc(v.px, v.py, Math.max(1.5, v.ps * 1.2), 0, 7);
+    coreCtx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
+    coreCtx.fill();
+  }
+
+  const gr = 18 * sc * (1 + voiceAmp * .5);
+  const g = coreCtx.createRadialGradient(CX, CY, 0, CX, CY, gr * 2);
+  g.addColorStop(0, `rgba(138,180,255,${(.3 + Math.sin(time * 1.1) * .08 + voiceAmp * .3).toFixed(2)})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  coreCtx.beginPath();
+  coreCtx.arc(CX, CY, gr * 2, 0, 7);
+  coreCtx.fillStyle = g;
+  coreCtx.fill();
+}
+
+/* =====================================================================
+   FIGUR — manusia (human/) di mode suara, orb (orb/) di mode agent
+   ===================================================================== */
+const human = document.getElementById('human');
+let voiceBusy = false, humanLast = '';
+let humanFail = null;
+
+function loadHuman() {
+  clearTimeout(humanFail);
+  humanFail = setTimeout(() => { human.classList.add('off'); resizeCore(); }, 20000);
+  human.src = 'human/index.html';
+}
+
+/* Orb baru dimuat pas mode agent pertama dibuka, dan berhenti digambar di mode lain. */
+const orb = document.getElementById('agentOrb');
+let orbLast = '';
+
+function updateOrb() {
+  const active = currentMode === 'agent';
+  if (active && !orb.hasAttribute('src')) orb.src = 'orb/index.html';
+  if (!orb.classList.contains('ready')) return;
+  // Ada sub-agent: orb mengecil biar mereka muat di sekelilingnya.
+  orb.classList.toggle('small', !!(session && session.agents && session.agents.length));
+  const state = session && session.status === 'running' ? 'thinking' : 'idle';
+  const key = `${state}|${active}`;
+  if (key === orbLast) return;
+  orbLast = key;
+  orb.contentWindow.postMessage({ state, active, level: null }, location.origin);
+}
+
+/* Panel Sistem, Info, Layanan, dan Suara disembunyikan biar figurnya penuh. */
+function toggleFull(on = !document.getElementById('viewVoice').classList.contains('full')) {
+  document.getElementById('viewVoice').classList.toggle('full', on);
+  document.getElementById('setFull').classList.toggle('on', on);
+  localStorage.setItem('full', on ? '1' : '');
+  resizeCore();
+}
+addEventListener('keydown', e => {
+  if (e.key.toLowerCase() !== 'h' || e.ctrlKey || e.altKey || e.metaKey || currentMode !== 'voice') return;
+  if (e.target.closest('input, select, textarea') || document.getElementById('settingsOverlay').classList.contains('open')) return;
+  toggleFull();
+});
+
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data.human) return;
+  if (e.source === orb.contentWindow) {
+    orb.classList.toggle('ready', e.data.human === 'ready');
+    orbLast = '';
+    return;
+  }
+  if (e.source !== human.contentWindow) return;
+  clearTimeout(humanFail);
+  const ok = e.data.human === 'ready';
+  human.classList.toggle('off', !ok);
+  human.classList.toggle('ready', ok);
+  humanLast = '';
+});
+
+function updateHuman() {
+  if (!human.classList.contains('ready')) return;
+  const state = linaSpeaking ? 'speaking' : voiceBusy ? 'thinking' : micOn ? 'listening' : 'idle';
+  const active = currentMode === 'voice';
+  // Rata-rata spektrum suara biasanya kecil, jadi dinaikkan biar geraknya kelihatan.
+  const level = linaSpeaking && audioCtx && audioCtx.state === 'running' ? Math.min(1, voiceAmp * 3) : null;
+  const key = `${state}|${active}|${level === null ? '' : level.toFixed(2)}`;
+  if (key === humanLast) return;
+  humanLast = key;
+  human.contentWindow.postMessage({ state, active, level }, location.origin);
+}
+
+/* =====================================================================
+   VOICE MODE — MIC / STT
+   ===================================================================== */
+let recognition = null, micOn = false, recRunning = false, voiceTurn = 0, groqSiap = false;
+const SR = /Electron/.test(navigator.userAgent) ? MicLokal : window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (SR) {
+  recognition = new SR();
+  recognition.lang = 'id-ID';
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  recognition.onstart = () => { recRunning = true; };
+
+  recognition.onend = () => {
+    recRunning = false;
+    if (micOn && !linaSpeaking) {
+      setTimeout(() => { if (!recRunning) { try { recognition.start(); } catch (e) {} } }, 300);
+    }
+  };
+
+  recognition.onerror = e => {
+    if (e.error === 'not-allowed') {
+      micOn = false;
+      updateMicUI();
+      toast('Mikrofon tidak bisa diakses.', true);
+    } else if (e.error === 'stt') toast(e.message, true);
+  };
+
+  recognition.onresult = async ev => {
+    if (!micOn) return;
+
+    let final = '', interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      if (ev.results[i].isFinal) final += ev.results[i][0].transcript.trim();
+      else interim += ev.results[i][0].transcript;
+    }
+
+    if (interim) document.getElementById('heardText').textContent = `Mendengarkan: "${interim}..."`;
+
+    // Interupsi: user bicara saat LINA ngomong -> potong
+    if ((interim || final) && linaSpeaking) {
+      hush();
+      if (!final) return;
+    }
+
+    if (!final) return;
+    document.getElementById('heardText').textContent = `"${final}"`;
+
+    // Mode panggil nama: omongan yang bukan buat asisten (ngobrol sama orang lain, TV) dilewatin.
+    if (!dipanggil(final)) {
+      document.getElementById('voiceLog').textContent = `Nggak dipanggil, dilewatin. Sebut "${nama()}" dulu.`;
+      return;
+    }
+    sesiSampai = Date.now() + SESI_MS;
+
+    // Fast-path pindah mode, tanpa nunggu LLM
+    const low = final.toLowerCase();
+    if (/(chat\s*mode|mode\s*chat|buka\s*chat|pindah\s*ke\s*chat)/.test(low)) {
+      document.getElementById('speechText').textContent = 'Oke, gw buka mode chat.';
+      return switchMode('chat');
+    }
+    if (/(agent\s*mode|mode\s*agent|buka\s*agent)/.test(low)) {
+      document.getElementById('speechText').textContent = 'Oke, gw buka mode agent.';
+      return switchMode('agent');
+    }
+    if (/(voice\s*mode|mode\s*voice|balik\s*ke\s*voice)/.test(low)) return switchMode('voice');
+
+    document.getElementById('voiceLog').textContent = `Memproses: ${final}`;
+
+    const giliran = ++voiceTurn;
+    voiceBusy = true;
+    try {
+      const d = await api('/api/tanya', { method: 'POST', body: JSON.stringify({ pesan: final }) });
+      // Biasanya jawabannya datang lewat WebSocket; ini cadangan kalau lagi terputus.
+      if (giliran === voiceTurn && !(ws && ws.readyState === 1)) document.getElementById('speechText').textContent = plain(d.indo);
+    } catch (e) {
+      if (giliran !== voiceTurn || e.aborted) return;
+      document.getElementById('voiceLog').textContent = 'Gagal menjawab: ' + e.message;
+      toast(e.message, true);
+    } finally {
+      if (giliran === voiceTurn) voiceBusy = false;
+    }
+  };
+}
+
+/* Panggil pakai nama: setelah dipanggil, obrolannya nyambung tanpa nyebut nama selama SESI_MS. */
+const SESI_MS = 40000;
+const NAMA_ASISTEN = /\b(kaito|lina|kai\s?to)\b/i;
+let sesiSampai = 0;
+
+function dipanggil(teks) {
+  if (!settings || !settings.panggilNama || SR !== MicLokal) return true;
+  return NAMA_ASISTEN.test(teks) || Date.now() < sesiSampai;
+}
+
+/* Mode panggil nama butuh mic nyala terus, jadi dinyalain otomatis. */
+function pasangPanggilan() {
+  if (settings && settings.panggilNama && SR === MicLokal && !micOn) toggleMic();
+}
+
+function updateMicUI() {
+  const btn = document.getElementById('micBtn');
+  const st = document.getElementById('micStatus');
+  const svc = document.getElementById('svcMic');
+
+  btn.classList.toggle('active', micOn);
+  st.classList.toggle('active', micOn);
+  st.textContent = micOn ? 'Mendengarkan' : 'Mikrofon mati';
+  svc.textContent = micOn ? 'Mendengarkan' : 'Mati';
+  svc.className = 'badge ' + (micOn ? 'ok' : 'off');
+}
+
+function toggleMic() {
+  if (!SR) return toast('Browser tidak mendukung Web Speech API.', true);
+
+  micOn = !micOn;
+  updateMicUI();
+
+  if (micOn) {
+    initAudioEngine();
+    try { recognition.start(); } catch (e) {}
+    document.getElementById('voiceLog').textContent = `Mendengarkan... coba ucapkan "${nama()} chat mode".`;
+  } else {
+    try { recognition.abort(); } catch (e) {}
+    document.getElementById('voiceLog').textContent = 'Mikrofon dimatikan.';
+  }
+}
+
+/* =====================================================================
+   SETTINGS
+   ===================================================================== */
+function openSettings() {
+  document.getElementById('settingsOverlay').classList.add('open');
+  loadVoices();
+  loadLearning();
+  loadUsulan();
+}
+
+async function loadLearning() {
+  const status = document.getElementById('learnStatus');
+  const list = document.getElementById('learnList');
+  try {
+    const d = await api('/api/learning');
+    status.textContent = `Hari ini ${d.panggilan} dari ${d.batas} panggilan. ${d.belumDipelajari} obrolan belum dipelajari, ${d.antrean.length} topik menunggu dibaca.`;
+    const groups = [
+      ['memori', 'Ingatan', d.memori.map(m => ({ id: m.text, text: m.text }))],
+      ['gaul', 'Kata gaul', d.gaul.map(g => ({ id: g.id, text: `${g.kata}: ${g.yakin ? g.arti : 'belum yakin artinya'}`, url: g.sumber }))],
+      ['ringkasan', 'Ringkasan obrolan', d.ringkasan.map(k => ({ id: k.id, text: k.teks }))],
+      ['pengetahuan', 'Dari Wikipedia', d.pengetahuan.map(k => ({ id: k.id, text: `${k.topik}: ${k.ringkasan}`, url: k.sumber[0] }))]
+    ];
+    const opened = new Set([...list.querySelectorAll('details[open]')].map(x => x.dataset.kind));
+    list.replaceChildren(...groups.map(([kind, title, items]) => {
+      const box = document.createElement('details');
+      box.dataset.kind = kind;
+      box.open = opened.has(kind);
+      const head = document.createElement('summary');
+      head.textContent = `${title} (${items.length})`;
+      box.append(head, ...items.reverse().map(it => learnItem(kind, it)));
+      return box;
+    }));
+  } catch (e) { status.textContent = 'Gagal memuat hasil belajar: ' + e.message; }
+}
+
+async function loadUsulan() {
+  const list = document.getElementById('usulList');
+  try {
+    renderUsulan((await api('/api/gaya')).usulan);
+  } catch (e) { list.textContent = 'Gagal memuat usulan: ' + e.message; }
+}
+
+function renderUsulan(usulan) {
+  const list = document.getElementById('usulList');
+  const menunggu = usulan.filter(u => u.status === 'menunggu');
+  if (!menunggu.length) { list.innerHTML = '<div class="s-note">Belum ada usulan yang nunggu.</div>'; return; }
+  list.replaceChildren(...menunggu.map(u => {
+    const row = document.createElement('div');
+    row.className = 'learn-item';
+    const body = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = u.teks;
+    const why = document.createElement('div'); why.className = 's-note'; why.textContent = 'Alasan: ' + u.alasan;
+    body.append(b, why);
+    const tombol = (label, terima) => {
+      const t = document.createElement('button');
+      t.className = 'learn-btn'; t.textContent = label;
+      t.onclick = async () => {
+        try {
+          await api('/api/gaya/' + encodeURIComponent(u.id), { method: 'POST', body: JSON.stringify({ terima }) });
+          toast(terima ? 'Dipakai mulai jawaban berikutnya.' : 'Usulan dibuang.');
+          loadUsulan();
+        } catch (e) { toast('Gagal: ' + e.message, true); }
+      };
+      return t;
+    };
+    row.append(body, tombol('Terima', true), tombol('Tolak', false));
+    return row;
+  }));
+}
+
+async function mintaUsulan() {
+  const btn = document.getElementById('usulBtn');
+  btn.disabled = true; btn.textContent = 'Lagi mikir...';
+  try {
+    const d = await api('/api/gaya/usulkan', { method: 'POST', body: '{}' });
+    renderUsulan(d.usulan);
+    if (!d.baru.length) toast('Belum ada pola yang jelas buat diusulin.');
+  } catch (e) { toast('Gagal bikin usulan: ' + e.message, true); }
+  finally { btn.disabled = false; btn.textContent = 'Bikin usulan sekarang'; }
+}
+
+function learnItem(kind, it) {
+  const row = document.createElement('div');
+  row.className = 'learn-item';
+  const body = document.createElement('div');
+  body.textContent = it.text + ' ';
+  if (/^https:\/\//.test(it.url || '')) {
+    const a = document.createElement('a');
+    a.href = it.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'sumber';
+    body.append(a);
+  }
+  const del = document.createElement('button');
+  del.className = 'learn-btn';
+  del.textContent = 'Hapus';
+  del.onclick = async () => {
+    try {
+      await api('/api/learning/delete', { method: 'POST', body: JSON.stringify({ jenis: kind, id: it.id }) });
+      loadLearning();
+    } catch (e) { toast('Gagal menghapus: ' + e.message, true); }
+  };
+  row.append(body, del);
+  return row;
+}
+
+/* Karakter suara VOICEVOX. Tiap asisten nyimpen pilihannya sendiri; ekspresinya diatur backend. */
+let voices = [];
+
+function speakerKey() { return nama() === 'KAITO' ? 'speakerIdKaito' : 'speakerId'; }
+
+async function loadVoices() {
+  if (voices.length) return;
+  try { voices = (await api('/api/voices')).voices; } catch (e) { /* VOICEVOX belum siap, dicoba lagi nanti */ }
+  renderVoices();
+}
+
+function renderVoices() {
+  if (!settings) return;
+  const id = settings[speakerKey()];
+  const sel = document.getElementById('setSpeaker');
+  const pilihan = (v, label) => Object.assign(document.createElement('option'), { value: v, textContent: label });
+  const pemilik = voices.find(v => v.gaya.some(g => g.id === id));
+
+  sel.replaceChildren(...voices.map(v => pilihan(v.gaya[0].id, v.nama)));
+  if (!pemilik) sel.prepend(pilihan(id, `ID ${id}`));
+  sel.value = pemilik ? pemilik.gaya[0].id : id;
+
+  document.getElementById('spkLabel').textContent = pemilik ? pemilik.nama : `ID ${id}`;
+  document.getElementById('voiceCredit').textContent = voices.length
+    ? (pemilik ? `Kredit: VOICEVOX:${pemilik.nama}` : '')
+    : 'VOICEVOX belum siap. Buka lagi Pengaturan sebentar lagi.';
+}
+
+async function tryVoice() {
+  const btn = document.getElementById('voiceTry');
+  btn.disabled = true; btn.textContent = 'Memuat…';
+  try {
+    const d = await api('/api/voices/coba', { method: 'POST', body: JSON.stringify({ id: settings[speakerKey()] }) });
+    playAudio(d.audioBase64);
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false; btn.textContent = 'Coba';
+}
+
+function closeSettings() { document.getElementById('settingsOverlay').classList.remove('open'); }
+
+async function saveSetting(key, value) {
+  try {
+    const data = await api('/api/settings', { method: 'POST', body: JSON.stringify({ [key]: value }) });
+    settings = data.settings;
+    applySettingsToUI();
+    toast('Tersimpan.');
+  } catch (e) { toast('Gagal menyimpan: ' + e.message, true); }
+}
+
+function toggleSetting(key, el) {
+  const next = !el.classList.contains('on');
+  el.classList.toggle('on', next);
+  saveSetting(key, next);
+}
+
+function applySettingsToUI() {
+  if (!settings) return;
+
+  document.title = nama();
+  document.querySelectorAll('[data-nama], .msg-row.lina .msg-who').forEach(el => { el.textContent = nama(); });
+  document.getElementById('inputField').placeholder = `Tulis pesan ke ${nama()}`;
+  document.getElementById('agentReviseBtn').title = `Minta ${nama()} revisi draft ini`;
+  document.getElementById('setPersona').value = settings.persona;
+  renderVoices();
+  document.getElementById('setEffort').value = settings.effort;
+  document.getElementById('setModel').value = settings.model;
+  document.getElementById('setLearnLimit').value = settings.learningDailyLimit;
+
+  document.getElementById('setJamSapa').value = settings.jamSapaPagi;
+  if (document.activeElement !== document.getElementById('setKota')) document.getElementById('setKota').value = settings.kota;
+  document.getElementById('sttNote').textContent = groqSiap
+    ? 'Suara lu dikirim ke server Groq buat diubah jadi teks. Lebih akurat dari mic di laptop, tapi butuh internet. Kalau gagal, otomatis balik ke mic laptop.'
+    : 'Belum bisa dipakai: isi GROQ_API_KEY di backend/.env dulu (gratis di console.groq.com), terus jalanin ulang LINA.';
+  pasangPanggilan();
+
+  [['setAutoSpeak','autoSpeak'],['setWebcam','webcam'],['setBarge','bargeIn'],['setPanggil','panggilNama'],['setStt','sttCloud'],['setSapa','sapaPagi'],
+   ['setTelegram','telegramNotif'],['setInitiative','initiativeEnabled'],
+   ['setLearning','learningEnabled']].forEach(pair => {
+    document.getElementById(pair[0]).classList.toggle('on', !!settings[pair[1]]);
+  });
+
+  const m = models.find(x => x.id === settings.model);
+  const label = m ? m.label : settings.model;
+
+  document.getElementById('modelLabel').textContent = label;
+  document.getElementById('modelLabelVoice').textContent = label;
+  document.getElementById('effortLabel').textContent = EFFORT_LABEL[settings.effort];
+  document.getElementById('effortDdLabel').textContent = EFFORT_LABEL[settings.effort] + ' ›';
+
+  const sv = document.getElementById('svcVoice');
+  sv.textContent = settings.autoSpeak ? 'Siap' : 'Senyap';
+  sv.className = 'badge ' + (settings.autoSpeak ? 'ok' : 'off');
+
+  const vi = document.getElementById('svcVision');
+  vi.textContent = settings.webcam ? 'Siaga' : 'Kamera mati';
+  vi.className = 'badge ' + (settings.webcam ? 'ok' : 'warn');
+
+  renderModelItems();
+}
+
+function renderModelItems() {
+  const box = document.getElementById('modelItems');
+  box.innerHTML = '';
+
+  models.forEach(m => {
+    const div = document.createElement('div');
+    div.className = 'dd-item' + (settings && m.id === settings.model ? ' active' : '');
+    div.title = m.note || '';
+    div.innerHTML = esc(m.label) + (settings && m.id === settings.model ? '<span class="check">✓</span>' : '');
+    div.onclick = e => { e.stopPropagation(); saveSetting('model', m.id); closeAllPopups(); };
+    box.appendChild(div);
+  });
+}
+
+function cycleEffort(e) {
+  e.stopPropagation();
+  const i = EFFORTS.indexOf(settings ? settings.effort : 'medium');
+  saveSetting('effort', EFFORTS[(i + 1) % EFFORTS.length]);
+}
+
+/* =====================================================================
+   CHAT — THREADS
+   ===================================================================== */
+let threads = [];
+let activeThreadId = null;
+
+function toggleSidebar() {
+  const collapsed = document.getElementById('sidebar').classList.toggle('collapsed');
+  document.getElementById('expandBtn').classList.toggle('visible', collapsed);
+}
+
+/* Di layar kecil daftar chat jadi laci: tertutup dulu, nutup lagi setelah pilih chat. */
+const smallScreen = matchMedia('(max-width: 900px)');
+function setSidebar(open) {
+  document.getElementById('sidebar').classList.toggle('collapsed', !open);
+  document.getElementById('expandBtn').classList.toggle('visible', !open);
+}
+setSidebar(!smallScreen.matches);
+smallScreen.addEventListener('change', e => setSidebar(!e.matches));
+
+async function loadThreads() {
+  try {
+    const data = await api('/api/threads');
+    threads = data.threads;
+    renderThreads();
+  } catch (e) {}
+}
+
+function renderThreads() {
+  const list = document.getElementById('threadList');
+  Array.from(list.children).forEach(c => { if (c.id !== 'emptyState') c.remove(); });
+  document.getElementById('emptyState').style.display = threads.length ? 'none' : 'flex';
+
+  threads.forEach(th => {
+    const div = document.createElement('div');
+    div.className = 'thread' + (th.pinned ? ' pinned' : '') + (th.id === activeThreadId ? ' active' : '');
+    div.innerHTML = `<span class="thread-name">${esc(th.name)}</span><button class="thread-menu-btn">⋯</button>`;
+    div.querySelector('.thread-name').onclick = () => openThread(th.id);
+    div.querySelector('.thread-menu-btn').onclick = e => { e.stopPropagation(); openCtx(e, th.id); };
+    list.appendChild(div);
+  });
+}
+
+async function newThread() {
+  const name = await ask('Nama chat baru:');
+  if (!name || !name.trim()) return;
+
+  try {
+    const data = await api('/api/threads', { method: 'POST', body: JSON.stringify({ name }) });
+    threads.unshift(data.thread);
+    renderThreads();
+    openThread(data.thread.id);
+  } catch (e) { toast('Gagal membuat chat: ' + e.message, true); }
+}
+
+async function openThread(id) {
+  activeThreadId = id;
+  renderThreads();
+  if (smallScreen.matches) setSidebar(false);
+
+  const msgs = document.getElementById('msgs');
+  msgs.innerHTML = '';
+
+  try {
+    const th = (await api('/api/threads/' + id)).thread;
+
+    if (!th.messages.length) {
+      addMsg('lina', `Chat "${th.name}" siap. Ada yang bisa dibantu?`);
+    } else {
+      th.messages.forEach(m => {
+        const [isi, lampiran] = m.content.split('\n\n[FILE TERLAMPIR]\n');
+        const file = lampiran && lampiran.match(/^nama: (.*)$/m);
+        addMsg(
+          m.role === 'user' ? 'user' : 'lina',
+          isi,
+          new Date(m.ts).toTimeString().slice(0, 8),
+          file ? `<div class="msg-file">📎 ${esc(file[1])}</div>` : ''
+        );
+      });
+    }
+  } catch (e) { toast('Gagal membuka chat: ' + e.message, true); }
+}
+
+/* ---- Context menu ---- */
+let ctxTarget = null;
+const ctxMenu = document.getElementById('ctxMenu');
+
+function openCtx(e, id) {
+  ctxTarget = id;
+  const th = threads.find(t => t.id === id);
+  document.getElementById('ctxPin').textContent = (th && th.pinned) ? '📌 Unpin Chat' : '📌 Pin Chat';
+  ctxMenu.classList.add('open');
+  ctxMenu.style.left = Math.min(e.clientX, innerWidth - 185) + 'px';
+  ctxMenu.style.top = Math.min(e.clientY, innerHeight - 160) + 'px';
+}
+
+function closeCtx() { ctxMenu.classList.remove('open'); ctxTarget = null; }
+
+async function ctxAction(action) {
+  const th = threads.find(t => t.id === ctxTarget);
+  if (!th) return closeCtx();
+
+  const id = th.id;
+  closeCtx();
+
+  try {
+    if (action === 'pin') {
+      const d = await api('/api/threads/' + id, { method: 'PATCH', body: JSON.stringify({ pinned: !th.pinned }) });
+      Object.assign(th, d.thread);
+      threads.sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+      renderThreads();
+
+    } else if (action === 'rename') {
+      const name = await ask('Nama baru:', th.name);
+      if (!name || !name.trim()) return;
+      const d = await api('/api/threads/' + id, { method: 'PATCH', body: JSON.stringify({ name }) });
+      Object.assign(th, d.thread);
+      renderThreads();
+
+    } else if (action === 'delete') {
+      if (!confirm(`Hapus chat "${th.name}"?`)) return;
+      await api('/api/threads/' + id, { method: 'DELETE' });
+      threads = threads.filter(x => x.id !== id);
+      if (activeThreadId === id) {
+        activeThreadId = null;
+        document.getElementById('msgs').innerHTML = '';
+      }
+      renderThreads();
+    }
+  } catch (e) { toast('Gagal: ' + e.message, true); }
+}
+
+/* =====================================================================
+   CHAT — MESSAGES
+   ===================================================================== */
+function addMsg(who, text, time, extraHtml) {
+  const msgs = document.getElementById('msgs');
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + who;
+  row.innerHTML = `
+    <div class="neon-line"></div>
+    <div class="msg-content">
+      <div><span class="msg-who">${who === 'user' ? 'Kamu' : nama()}</span><span class="msg-ts">${time || ts()}</span></div>
+      <div class="msg-text">${who === 'lina' ? fmt(text) : esc(text)}</div>
+      ${extraHtml || ''}
+    </div>`;
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+  return row;
+}
+
+let attachment = null;
+
+function clearAttachment() {
+  attachment = null;
+  document.getElementById('attachChip').classList.remove('show');
+}
+
+let agentAttachments = [];
+const MAX_AGENT_ATTACHMENTS = 10;
+
+function pickAgentFiles() {
+  document.getElementById('agentFileInput').click();
+  closeAllPopups();
+}
+
+function renderAgentAttachments() {
+  const list = document.getElementById('agentAttachList');
+  list.innerHTML = '';
+  agentAttachments.forEach((f, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'attach-chip show';
+    chip.innerHTML = `<span>📎 ${esc(f.name)}</span><span class="attach-x">✕</span>`;
+    chip.querySelector('.attach-x').onclick = () => removeAgentAttachment(i);
+    list.appendChild(chip);
+  });
+}
+
+function removeAgentAttachment(idx) {
+  agentAttachments.splice(idx, 1);
+  renderAgentAttachments();
+}
+
+function clearAgentAttachments() {
+  agentAttachments = [];
+  renderAgentAttachments();
+}
+
+function handleAgentFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+
+  const remaining = MAX_AGENT_ATTACHMENTS - agentAttachments.length;
+  if (remaining <= 0) {
+    toast(`Maksimal ${MAX_AGENT_ATTACHMENTS} lampiran per tugas.`, true);
+    return;
+  }
+
+  const toUpload = files.slice(0, remaining);
+  if (files.length > toUpload.length) {
+    toast(`Cuma ${toUpload.length} file diambil — maksimal ${MAX_AGENT_ATTACHMENTS} lampiran per tugas.`, true);
+  }
+
+  toUpload.forEach(file => {
+    toast(`Mengunggah ${file.name}...`);
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const data = await api('/api/upload', {
+          method: 'POST',
+          body: JSON.stringify({ name: file.name, data: reader.result })
+        });
+        agentAttachments.push(data.file);
+        renderAgentAttachments();
+      } catch (e) { toast(`Upload ${file.name} gagal: ` + e.message, true); }
+    };
+    reader.onerror = () => toast(`Gagal membaca ${file.name}.`, true);
+    reader.readAsDataURL(file);
+  });
+}
+
+async function sendMessage() {
+  const field = document.getElementById('inputField');
+  const text = field.value.trim();
+  if (!text) return;
+
+  const low = text.toLowerCase();
+  if (/^(voice\s*mode|mode\s*voice|balik\s*ke\s*voice)$/.test(low)) { field.value = ''; return switchMode('voice'); }
+  if (/^(agent\s*mode|mode\s*agent|buka\s*agent)$/.test(low)) { field.value = ''; return switchMode('agent'); }
+
+  // Belum ada thread aktif -> buat otomatis dari pesan pertama
+  if (!activeThreadId) {
+    try {
+      const name = text.length > 22 ? text.slice(0, 22) + '…' : text;
+      const d = await api('/api/threads', { method: 'POST', body: JSON.stringify({ name }) });
+      threads.unshift(d.thread);
+      activeThreadId = d.thread.id;
+      renderThreads();
+      document.getElementById('msgs').innerHTML = '';
+    } catch (e) { return toast('Gagal membuat chat: ' + e.message, true); }
+  }
+
+  field.value = '';
+
+  const fileNote = attachment ? `<div class="msg-file">📎 ${esc(attachment.name)}</div>` : '';
+  addMsg('user', text, null, fileNote);
+
+  const file = attachment;
+  if (file) clearAttachment();
+
+  // Timer "Thinking" hanya muncul kalau effort = High
+  const showTimer = settings && settings.effort === 'high';
+
+  const msgs = document.getElementById('msgs');
+  const row = document.createElement('div');
+  row.className = 'msg-row lina';
+  row.innerHTML = `
+    <div class="neon-line"></div>
+    <div class="msg-content">
+      <div><span class="msg-who">${nama()}</span><span class="msg-ts">${ts()}</span></div>
+      <div class="thinking" id="thinkBox">
+        <div class="think-dots"><span></span><span></span><span></span></div>
+        ${showTimer ? '<div class="think-text" id="thinkTimer">Thinking...</div>' : ''}
+      </div>
+    </div>`;
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+
+  let timer = null, count = 0, delay = null;
+  if (showTimer) {
+    delay = setTimeout(() => {
+      timer = setInterval(() => {
+        count++;
+        const el = document.getElementById('thinkTimer');
+        if (el) el.textContent = `Thinking ${count}s...`;
+      }, 1000);
+    }, 2000);
+  }
+
+  const stopTimer = () => { clearTimeout(delay); if (timer) clearInterval(timer); };
+
+  try {
+    const data = await api('/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({ pesan: text, file, threadId: activeThreadId, voice: false })
+    });
+
+    stopTimer();
+
+    let html = `<div class="msg-text">${fmt(data.indo)}</div>`;
+    if (data.toolCall) html += `<div class="msg-tool">🛠 ${esc(data.toolCall.name)}</div>`;
+
+    const fileName = data.toolResult?.data?.fileName;
+    if (fileName) {
+      html += `<a class="msg-file" href="${API}/api/files/${encodeURIComponent(fileName)}" target="_blank" style="text-decoration:none;cursor:pointer">⬇ ${esc(fileName)}</a>`;
+    }
+
+    row.querySelector('#thinkBox').outerHTML = html;
+    msgs.scrollTop = msgs.scrollHeight;
+
+    loadThreads();
+
+  } catch (e) {
+    stopTimer();
+    const box = row.querySelector('#thinkBox');
+    if (e.aborted) {
+      if (box) box.outerHTML = '<div class="msg-tool">Dilewati, lanjut ke pesan berikutnya.</div>';
+      return;
+    }
+    if (box) box.outerHTML = `<div class="msg-text err">Gagal: ${esc(e.message)}</div>`;
+    toast('Gagal mengirim: ' + e.message, true);
+  }
+}
+
+/* =====================================================================
+   CHAT — PLUS MENU
+   ===================================================================== */
+function togglePlus(e) {
+  e.stopPropagation();
+  document.getElementById('plusPopup').classList.toggle('open');
+  document.getElementById('modelDd').classList.remove('open');
+  document.getElementById('modelBtn').classList.remove('open');
+}
+
+function toggleModelDd(e) {
+  e.stopPropagation();
+  document.getElementById('modelDd').classList.toggle('open');
+  document.getElementById('modelBtn').classList.toggle('open');
+  document.getElementById('plusPopup').classList.remove('open');
+}
+
+function closeAllPopups() {
+  document.getElementById('plusPopup').classList.remove('open');
+  document.getElementById('modelDd').classList.remove('open');
+  document.getElementById('modelBtn').classList.remove('open');
+}
+
+function pickFile(kind) {
+  document.getElementById(kind === 'file' ? 'fileInput' : 'imageInput').click();
+  closeAllPopups();
+}
+
+function handleFile(file) {
+  if (!file) return;
+  toast(`Mengunggah ${file.name}...`);
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const data = await api('/api/upload', {
+        method: 'POST',
+        body: JSON.stringify({ name: file.name, data: reader.result })
+      });
+      attachment = data.file;
+      document.getElementById('attachName').textContent = `📎 ${data.file.name}`;
+      document.getElementById('attachChip').classList.add('show');
+      toast('File siap dikirim bersama pesan.');
+    } catch (e) { toast('Upload gagal: ' + e.message, true); }
+  };
+  reader.onerror = () => toast('Gagal membaca file.', true);
+  reader.readAsDataURL(file);
+}
+
+document.getElementById('fileInput').onchange = e => { handleFile(e.target.files[0]); e.target.value = ''; };
+document.getElementById('imageInput').onchange = e => { handleFile(e.target.files[0]); e.target.value = ''; };
+document.getElementById('agentFileInput').onchange = e => { handleAgentFiles(e.target.files); e.target.value = ''; };
+
+async function takeScreenshot() {
+  closeAllPopups();
+  toast('Mengambil tangkapan layar...');
+
+  try {
+    const data = await api('/api/screenshot', { method: 'POST' });
+    const ocr = data.result && data.result.ocr;
+    const text = typeof ocr === 'string' ? ocr : JSON.stringify(ocr);
+
+    addMsg('lina', 'Ini yang terbaca dari layarmu:', null, '<div class="msg-tool">👁 vision.desktop</div>');
+    addMsg('lina', (text || '(tidak ada teks terbaca)').slice(0, 1500));
+    toast('Tangkapan layar selesai.');
+
+  } catch (e) {
+    toast('Screenshot gagal: ' + e.message, true);
+    addMsg('lina', `Gagal mengambil layar: ${e.message}`);
+  }
+}
+
+/* =====================================================================
+   AGENT MODE
+   ===================================================================== */
+const agentCanvas = document.getElementById('agentCanvas');
+const aCtx = agentCanvas.getContext('2d');
+
+let session = null;
+let selectedIdx = -1;
+let lastRenderedSummary = null;
+let at = 0;
+const spawnTime = new Map();
+const doneFlash = new Map();
+const particles = [];
+
+function resizeAgentCanvas() {
+  const w = document.getElementById('agentWrap');
+  if (!w.offsetWidth) return;
+  const dpr = window.devicePixelRatio || 1;
+  agentCanvas.width = Math.round(w.offsetWidth * dpr);
+  agentCanvas.height = Math.round(w.offsetHeight * dpr);
+  aCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+const AGENT_COLORS = ['#8ab4ff', '#8fd6a8', '#f0c36d', '#ff9e9e', '#c9b6ff'];
+function agentColor(i) { return AGENT_COLORS[i % AGENT_COLORS.length]; }
+function hexRgb(h) {
+  return `${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)}`;
+}
+
+function nodeLayout() {
+  const CX = agentCanvas.clientWidth / 2;
+  const CY = agentCanvas.clientHeight / 2;
+  const R = Math.max(70, Math.min(agentCanvas.clientWidth * .34, agentCanvas.clientHeight * .3));
+  const list = (session && session.agents) ? session.agents : [];
+  const n = list.length;
+
+  const subs = list.map((a, i) => {
+    const ang = -Math.PI / 2 + (i / Math.max(1, n)) * Math.PI * 2;
+    const born = spawnTime.has(a.id) ? spawnTime.get(a.id) : at;
+    const age = Math.min(1, (at - born) / .6);
+    const ease = 1 - Math.pow(1 - age, 3);
+    return {
+      x: CX + Math.cos(ang) * R * ease,
+      y: CY + Math.sin(ang) * R * ease,
+      r: 32 * ease,
+      color: agentColor(i),
+      agent: a,
+      idx: i
+    };
+  });
+
+  return { CX, CY, subs };
+}
+
+function drawAgent(time) {
+  const W = agentCanvas.clientWidth, H = agentCanvas.clientHeight;
+  if (!W) return;
+  aCtx.clearRect(0, 0, W, H);
+
+  const layout = nodeLayout();
+  const CX = layout.CX, CY = layout.CY, subs = layout.subs;
+
+  // Garis koneksi
+  subs.forEach(s => {
+    const active = s.agent.status === 'running';
+    aCtx.beginPath();
+    aCtx.moveTo(CX, CY);
+    aCtx.lineTo(s.x, s.y);
+    aCtx.strokeStyle = s.idx === selectedIdx
+      ? `rgba(${hexRgb(s.color)},.45)`
+      : active ? 'rgba(255,255,255,.5)' : 'rgba(255,255,255,.22)';
+    aCtx.lineWidth = s.idx === selectedIdx ? 1.6 : 1;
+    aCtx.setLineDash([4, 6]);
+    aCtx.stroke();
+    aCtx.setLineDash([]);
+  });
+
+  // Partikel mengalir dari LINA ke sub-agent yang aktif
+  subs.forEach(s => {
+    if (s.agent.status === 'running' && Math.random() < .09) {
+      particles.push({ idx: s.idx, t: 0, speed: .011 + Math.random() * .008 });
+    }
+  });
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    const s = subs[p.idx];
+    if (!s) { particles.splice(i, 1); continue; }
+
+    p.t += p.speed;
+    if (p.t > 1) { particles.splice(i, 1); continue; }
+
+    const px = CX + (s.x - CX) * p.t;
+    const py = CY + (s.y - CY) * p.t;
+    const fade = Math.sin(p.t * Math.PI);
+
+    aCtx.beginPath();
+    aCtx.arc(px, py, 1.8 + fade, 0, 7);
+    aCtx.fillStyle = `rgba(${hexRgb(s.color)},${(fade * .9).toFixed(2)})`;
+    aCtx.fill();
+  }
+
+  // Sub-agent
+  subs.forEach(s => {
+    const x = s.x, y = s.y, r = s.r, color = s.color, agent = s.agent;
+    if (r < 1) return;
+
+    const sel = s.idx === selectedIdx;
+    const running = agent.status === 'running';
+
+    // Pulse saat baru selesai
+    if (doneFlash.has(agent.id)) {
+      const age = at - doneFlash.get(agent.id);
+      if (age < 1) {
+        aCtx.beginPath();
+        aCtx.arc(x, y, r + age * 26, 0, 7);
+        aCtx.strokeStyle = `rgba(${hexRgb(color)},${((1 - age) * .5).toFixed(2)})`;
+        aCtx.lineWidth = 1.5;
+        aCtx.stroke();
+      } else doneFlash.delete(agent.id);
+    }
+
+    const g = aCtx.createRadialGradient(x, y, 0, x, y, r * 2.2);
+    g.addColorStop(0, `rgba(${hexRgb(color)},${sel ? .22 : running ? .14 : .06})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    aCtx.beginPath(); aCtx.arc(x, y, r * 2.2, 0, 7);
+    aCtx.fillStyle = g; aCtx.fill();
+
+    aCtx.beginPath(); aCtx.arc(x, y, r, 0, 7);
+    aCtx.fillStyle = '#26282c'; aCtx.fill();
+    aCtx.strokeStyle = sel ? color : `rgba(${hexRgb(color)},.4)`;
+    aCtx.lineWidth = sel ? 2 : 1;
+    aCtx.stroke();
+
+    aCtx.beginPath();
+    aCtx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + (agent.progress / 100) * Math.PI * 2);
+    aCtx.strokeStyle = agent.status === 'failed' ? 'rgba(220,38,38,.8)' : `rgba(${hexRgb(color)},.8)`;
+    aCtx.lineWidth = 2.5;
+    aCtx.stroke();
+
+    if (running) {
+      aCtx.beginPath();
+      aCtx.arc(x, y, r + 6, time * 2.2, time * 2.2 + Math.PI * 1.1);
+      aCtx.strokeStyle = `rgba(${hexRgb(color)},.55)`;
+      aCtx.lineWidth = 1.5;
+      aCtx.stroke();
+    }
+
+    aCtx.textAlign = 'center';
+    aCtx.fillStyle = '#f5f5f5';
+    aCtx.font = '600 14px system-ui, sans-serif';
+    aCtx.fillText(agent.id, x, y - 2);
+    aCtx.font = '13px system-ui, sans-serif';
+    aCtx.fillText(Math.round(agent.progress) + '%', x, y + 15);
+    aCtx.fillText(agent.label.length > 16 ? agent.label.slice(0, 15) + '…' : agent.label, x, y + r + 20);
+  });
+
+  // Node tengah: orb, atau lingkaran biasa kalau WebGL nggak jalan
+  const busy = session && session.status === 'running';
+  if (!orb.classList.contains('ready')) {
+    for (let i = 0; i < 3; i++) {
+      const pr = 36 + i * 11 + Math.sin(time * (busy ? 2.4 : 1.4) + i) * 4;
+      aCtx.beginPath(); aCtx.arc(CX, CY, pr, 0, 7);
+      aCtx.strokeStyle = `rgba(138,180,255,${(0.14 - i * .04).toFixed(3)})`;
+      aCtx.lineWidth = 1; aCtx.stroke();
+    }
+
+    const mg = aCtx.createRadialGradient(CX, CY, 0, CX, CY, 52);
+    mg.addColorStop(0, `rgba(138,180,255,${busy ? .3 : .18})`);
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    aCtx.beginPath(); aCtx.arc(CX, CY, 52, 0, 7);
+    aCtx.fillStyle = mg; aCtx.fill();
+
+    aCtx.beginPath(); aCtx.arc(CX, CY, 34, 0, 7);
+    aCtx.fillStyle = '#26282c'; aCtx.fill();
+    aCtx.strokeStyle = '#8ab4ff'; aCtx.lineWidth = 2; aCtx.stroke();
+
+    if (busy) {
+      aCtx.beginPath();
+      aCtx.arc(CX, CY, 41, -time * 1.6, -time * 1.6 + Math.PI * .8);
+      aCtx.strokeStyle = 'rgba(138,180,255,.8)';
+      aCtx.lineWidth = 2; aCtx.stroke();
+    }
+  }
+}
+
+agentCanvas.addEventListener('click', e => {
+  if (!session) return;
+  const rect = agentCanvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const hit = nodeLayout().subs.find(s => Math.hypot(mx - s.x, my - s.y) < s.r + 14);
+  if (!hit) return;
+
+  if (selectedIdx === hit.idx) closeTerm();
+  else openTerm(hit.idx);
+});
+
+agentCanvas.addEventListener('mousemove', e => {
+  if (!session) { agentCanvas.style.cursor = 'default'; return; }
+  const rect = agentCanvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  agentCanvas.style.cursor =
+    nodeLayout().subs.some(s => Math.hypot(mx - s.x, my - s.y) < s.r + 14) ? 'pointer' : 'default';
+});
+
+function openTerm(idx) {
+  selectedIdx = idx;
+  document.getElementById('termPanel').classList.add('open');
+  renderTerm();
+  setTimeout(resizeAgentCanvas, 320);
+}
+
+function closeTerm() {
+  selectedIdx = -1;
+  document.getElementById('termPanel').classList.remove('open');
+  setTimeout(resizeAgentCanvas, 320);
+}
+
+function renderTerm() {
+  if (selectedIdx < 0 || !session || !session.agents[selectedIdx]) return;
+
+  const a = session.agents[selectedIdx];
+  const color = agentColor(selectedIdx);
+
+  const dot = document.getElementById('termDot');
+  dot.style.background = color;
+  dot.style.boxShadow = `0 0 6px ${color}`;
+
+  const name = document.getElementById('termName');
+  name.style.color = color;
+  name.textContent = `${a.id} · ${a.label}`;
+
+  document.getElementById('termRole').textContent = a.role || '';
+  document.getElementById('termPct').textContent = Math.round(a.progress) + '%';
+
+  const fill = document.getElementById('termBarFill');
+  fill.style.width = a.progress + '%';
+  fill.style.background = a.status === 'failed' ? '#dc2626' : color;
+
+  const body = document.getElementById('termBody');
+  body.innerHTML = a.logs.map(l =>
+    `<div class="term-line"><span style="color:${color};opacity:.55">▶</span> ${esc(l)}</div>`
+  ).join('');
+  body.scrollTop = body.scrollHeight;
+
+  const out = document.getElementById('termOut');
+  if (a.output) { out.style.display = 'block'; out.textContent = a.output; }
+  else out.style.display = 'none';
+}
+
+let resultClosed = false;
+
+function closeAgentResult() {
+  resultClosed = true;
+  document.getElementById('agentResult').classList.remove('show');
+  setTimeout(resizeAgentCanvas, 320);
+}
+
+function onAgentUpdate(s) {
+  const prev = session;
+  session = s;
+
+  s.agents.forEach(a => {
+    if (!spawnTime.has(a.id)) spawnTime.set(a.id, at);
+    const before = prev && prev.agents ? prev.agents.find(x => x.id === a.id) : null;
+    if (before && before.status === 'running' && a.status === 'done') doneFlash.set(a.id, at);
+  });
+
+  document.getElementById('agentTask').textContent = s.task ? `Tugas: ${s.task}` : '';
+  document.getElementById('agentHint').textContent = s.status === 'running'
+    ? `${s.agents.filter(a => a.status === 'running').length} sub-agent berjalan — klik salah satu untuk lihat terminalnya.`
+    : 'Klik sub-agent untuk melihat terminalnya.';
+
+  if (selectedIdx >= 0) renderTerm();
+
+  const res = document.getElementById('agentResult');
+  const body = document.getElementById('agentResultBody');
+  const finalizeBtn = document.getElementById('agentFinalizeBtn');
+  const reviseRow = document.getElementById('agentReviseRow');
+  const title = document.getElementById('agentResultTitle');
+
+  if (s.summary && s.status !== 'running') {
+    const isPreview = s.status === 'preview';
+
+    // Cuma timpa textarea kalau summary-nya beneran ganti (hasil baru/revisi) —
+    // biar gak nimpa teks yang lagi diketik user pas re-render lain kejadian.
+    if (s.summary !== lastRenderedSummary) {
+      body.value = s.summary;
+      lastRenderedSummary = s.summary;
+    }
+
+    if (isPreview) {
+      body.removeAttribute('readonly');
+      title.textContent = 'Preview, bisa diedit';
+    } else {
+      body.setAttribute('readonly', 'true');
+      title.textContent = s.status === 'failed' ? 'Gagal' : 'Hasil akhir';
+    }
+    finalizeBtn.style.display = isPreview ? '' : 'none';
+    const link = document.getElementById('agentFileLink');
+    link.style.display = s.file ? '' : 'none';
+    if (s.file) link.href = `${API}/api/files/${encodeURIComponent(s.file)}`;
+    reviseRow.style.display = isPreview ? '' : 'none';
+
+    if (!resultClosed && !res.classList.contains('show')) {
+      res.classList.add('show');
+      setTimeout(resizeAgentCanvas, 320);
+    } else if (!resultClosed) {
+      res.classList.add('show');
+    }
+  } else res.classList.remove('show');
+
+  document.getElementById('stopAgentBtn').style.display = s.status === 'running' ? '' : 'none';
+}
+
+async function finalizeAgent() {
+  if (!session || session.status !== 'preview') return;
+
+  const text = document.getElementById('agentResultBody').value.trim();
+  if (!text) { toast('Hasil kosong, gak bisa dikirim.', true); return; }
+
+  const btn = document.getElementById('agentFinalizeBtn');
+  const reviseBtn = document.getElementById('agentReviseBtn');
+  btn.disabled = true; reviseBtn.disabled = true; btn.textContent = 'Menyimpan...';
+
+  try {
+    const d = await api(`/api/agent/sessions/${session.id}/finalize`, {
+      method: 'POST',
+      body: JSON.stringify({ text })
+    });
+    onAgentUpdate(d.session);
+    const info = {
+      terkirim: ' dan terkirim ke Telegram.',
+      gagal: ', tapi gagal dikirim ke Telegram.',
+      'belum-diatur': '. Telegram belum diatur di backend/.env.'
+    }[d.telegram] || '. Klik Unduh Word.';
+    toast('Tersimpan jadi Word' + info, d.telegram === 'gagal');
+  } catch (e) {
+    toast('Gagal menyimpan: ' + e.message, true);
+  } finally {
+    btn.disabled = false; reviseBtn.disabled = false; btn.textContent = 'Simpan Word';
+  }
+}
+
+/* Riwayat tugas agent, tersimpan di laptop (30 terakhir). */
+const SESI_STATUS = { preview: 'Draft', done: 'Selesai', failed: 'Gagal', running: 'Berjalan' };
+
+async function openSessions() {
+  const box = document.getElementById('sesiBox'), list = document.getElementById('sesiList');
+  try {
+    const { sessions } = await api('/api/agent/sessions');
+    list.replaceChildren(...sessions.map(s => {
+      const row = document.createElement('div');
+      row.className = 'learn-item';
+      const open = document.createElement('button');
+      open.className = 'sesi-open';
+      open.textContent = `${s.task.slice(0, 90)}\n${SESI_STATUS[s.status] || s.status}, ${new Date(s.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}`;
+      open.onclick = () => { box.close(); resetAgentView(); onAgentUpdate(s); };
+      const del = document.createElement('button');
+      del.className = 'learn-btn';
+      del.textContent = 'Hapus';
+      del.disabled = s.status === 'running';
+      del.onclick = async () => {
+        if (!confirm('Hapus tugas ini dari riwayat?')) return;
+        try { await api('/api/agent/sessions/' + s.id, { method: 'DELETE' }); row.remove(); }
+        catch (e) { toast('Gagal menghapus: ' + e.message, true); }
+      };
+      row.append(open, del);
+      return row;
+    }));
+    if (!sessions.length) list.textContent = 'Belum ada tugas.';
+    box.showModal();
+  } catch (e) { toast('Gagal memuat riwayat: ' + e.message, true); }
+}
+
+function resetAgentView() {
+  closeTerm();
+  spawnTime.clear();
+  doneFlash.clear();
+  particles.length = 0;
+  session = null;
+  resultClosed = false;
+  lastRenderedSummary = null;
+  document.getElementById('agentResult').classList.remove('show');
+  document.getElementById('agentResultBody').value = '';
+  document.getElementById('agentReviseInput').value = '';
+  ['agentFinalizeBtn', 'agentReviseRow', 'agentFileLink'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+}
+
+async function requestRevision() {
+  if (!session || session.status !== 'preview') return;
+
+  const feedbackInput = document.getElementById('agentReviseInput');
+  const feedback = feedbackInput.value.trim();
+  if (!feedback) { toast('Isi feedback revisi dulu.', true); return; }
+
+  const text = document.getElementById('agentResultBody').value.trim();
+  if (!text) { toast('Draft kosong, gak bisa direvisi.', true); return; }
+
+  const reviseBtn = document.getElementById('agentReviseBtn');
+  const finalizeBtn = document.getElementById('agentFinalizeBtn');
+  reviseBtn.disabled = true; finalizeBtn.disabled = true;
+  const originalLabel = reviseBtn.textContent;
+  reviseBtn.textContent = '...';
+
+  try {
+    await api(`/api/agent/sessions/${session.id}/revise`, {
+      method: 'POST',
+      body: JSON.stringify({ text, feedback })
+    });
+    feedbackInput.value = '';
+    toast('Draft direvisi.');
+  } catch (e) {
+    toast('Gagal revisi: ' + e.message, true);
+  } finally {
+    reviseBtn.disabled = false; finalizeBtn.disabled = false;
+    reviseBtn.textContent = originalLabel;
+  }
+}
+
+async function runAgent() {
+  const input = document.getElementById('agentInput');
+  const task = input.value.trim();
+  if (!task) return;
+
+  input.value = '';
+  resetAgentView();
+
+  document.getElementById('agentTask').textContent = `Tugas: ${task}`;
+  document.getElementById('agentHint').textContent = agentAttachments.length > 0
+    ? `Menyusun rencana (baca ${agentAttachments.length} lampiran)...`
+    : 'Menyusun rencana...';
+  document.getElementById('stopAgentBtn').style.display = '';
+
+  const body = { task };
+  if (agentAttachments.length > 0) {
+    body.files = agentAttachments.map(f => ({ name: f.name, path: f.path }));
+    clearAgentAttachments();
+  }
+
+  try {
+    await api('/api/agent/run', { method: 'POST', body: JSON.stringify(body) });
+  } catch (e) {
+    toast('Agent gagal: ' + e.message, true);
+    document.getElementById('agentHint').textContent = 'Gagal menjalankan agent.';
+    document.getElementById('stopAgentBtn').style.display = 'none';
+  }
+}
+
+async function stopAgent() {
+  try { await api('/api/agent/stop', { method: 'POST' }); toast('Agent dihentikan.'); }
+  catch (e) { toast('Gagal menghentikan: ' + e.message, true); }
+}
+
+document.getElementById('agentInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runAgent();
+});
+
+document.getElementById('agentReviseInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') requestRevision();
+});
+
+/* =====================================================================
+   EVENT GLOBAL
+   ===================================================================== */
+document.addEventListener('click', e => {
+  if (!ctxMenu.contains(e.target)) closeCtx();
+  if (!document.getElementById('plusBtn').contains(e.target))
+    document.getElementById('plusPopup').classList.remove('open');
+  if (!document.getElementById('modelBtn').contains(e.target)) {
+    document.getElementById('modelDd').classList.remove('open');
+    document.getElementById('modelBtn').classList.remove('open');
+  }
+});
+
+document.getElementById('inputField').addEventListener('keydown', e => {
+  if (e.key === 'Enter') sendMessage();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key.toLowerCase() === 'u' && currentMode === 'chat') {
+    e.preventDefault();
+    pickFile('file');
+  }
+  if (e.key === 'Escape') { if (linaSpeaking) hush(); closeSettings(); closeAllPopups(); closeCtx(); }
+});
+
+document.getElementById('settingsOverlay').addEventListener('click', e => {
+  if (e.target.id === 'settingsOverlay') closeSettings();
+});
+
+function resizeAll() { resizeCore(); resizeAgentCanvas(); }
+addEventListener('resize', resizeAll);
+new ResizeObserver(resizeAgentCanvas).observe(document.getElementById('agentWrap'));
+
+/* =====================================================================
+   UPTIME + STAT BAR
+   ===================================================================== */
+let secs = 0;
+setInterval(() => {
+  secs++;
+  const h = String(Math.floor(secs / 3600)).padStart(2, '0');
+  const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  document.getElementById('uptime').textContent = `${h}:${m}:${s}`;
+}, 1000);
+
+function setStat(n, pct, text) {
+  document.getElementById('bar' + n).style.width = pct.toFixed(0) + '%';
+  document.getElementById('val' + n).textContent = text;
+}
+
+async function pollSystem() {
+  if (currentMode === 'voice' && !document.hidden) {
+    try {
+      const s = await api('/api/system');
+      setStat(2, s.memory, `${s.memory.toFixed(0)}% (${s.memoryUsedGB.toFixed(1)} / ${s.memoryTotalGB.toFixed(1)} GB)`);
+      setStat(3, s.cpu, s.cpu.toFixed(0) + '%');
+    } catch (e) {
+      setStat(2, 0, '—');
+      setStat(3, 0, '—');
+    }
+  }
+  setTimeout(pollSystem, 2000);
+}
+pollSystem();
+
+/* =====================================================================
+   RENDER LOOP
+   ===================================================================== */
+function loop() {
+  t += 0.016;
+  at += 0.016;
+  updateHuman();
+  updateOrb();
+  if (currentMode === 'voice' && human.classList.contains('off')) drawCore(t);
+  if (currentMode === 'agent') drawAgent(at);
+  requestAnimationFrame(loop);
+}
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+(async function boot() {
+  document.getElementById('osLabel').textContent = navigator.platform || 'UNKNOWN';
+
+  if (window.Notification && Notification.permission === 'default') {
+    // Non-blocking — kalau ditolak, LINA tetap jalan cuma tanpa desktop notif
+    Notification.requestPermission().catch(() => {});
+  }
+
+  loadHuman();
+  resizeAll();
+  toggleFull(!!localStorage.getItem('full'));
+  loop();
+  connectWS();
+
+  try {
+    models = (await api('/api/models')).models;
+
+    document.getElementById('setModel').innerHTML =
+      models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
+
+    const awal = await api('/api/settings');
+    settings = awal.settings;
+    groqSiap = awal.groqSiap;
+    applySettingsToUI();
+
+    loadVoices();
+    await loadThreads();
+
+    document.getElementById('speechText').textContent = '';
+
+  } catch (e) {
+    document.getElementById('speechText').textContent = 'Backend belum aktif.';
+    document.getElementById('voiceLog').textContent =
+      'Tidak bisa menghubungi backend di ' + API + ' — jalankan backend dulu.';
+    toast('Backend tidak merespons. Jalankan backend dulu.', true);
+  }
+})();
+</script>
+</body>
+</html>

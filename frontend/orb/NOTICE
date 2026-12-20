@@ -1,0 +1,10 @@
+Orb di mode suara LINA
+======================
+neuralOrb.js dan orbStates.js berasal dari Open Ultron
+(https://github.com/codeWithNitish01/OpenUltron, frontend/src/lib),
+Copyright 2026 Nitish, Apache License 2.0 (lihat LICENSE).
+Open Ultron adalah turunan dari OpenJarvis (https://github.com/open-jarvis/OpenJarvis),
+Copyright The OpenJarvis Authors and contributors, Apache License 2.0.
+
+Diubah untuk LINA: diterjemahkan ke JavaScript, warna diganti, dan dipasang di
+halaman sendiri (index.html) yang mengikuti kondisi LINA.

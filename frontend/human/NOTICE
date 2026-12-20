@@ -1,0 +1,16 @@
+Figur manusia di mode suara LINA
+================================
+index.html diadaptasi dari "Sentinel" milik Open Ultron
+(https://github.com/codeWithNitish01/OpenUltron, frontend/public/sentinel),
+Copyright 2026 Nitish, Apache License 2.0 (lihat LICENSE).
+Open Ultron adalah turunan dari OpenJarvis (https://github.com/open-jarvis/OpenJarvis),
+Copyright The OpenJarvis Authors and contributors, Apache License 2.0.
+
+Diubah untuk LINA: warna, bingkai kamera, resolusi menyesuaikan ukuran jendela,
+gerak bicara mengikuti suara asli, dan semua file dimuat lokal.
+
+head.glb: "Infinite, 3D Head Scan" oleh Lee Perry-Smith (Infinite Realities),
+CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), dari contoh three.js;
+bentuknya diubah jadi wajah polos saat dijalankan.
+
+vendor/: three.js r170, (c) three.js authors, MIT License (vendor/LICENSE-three.txt).

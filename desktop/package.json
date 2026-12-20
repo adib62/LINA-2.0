@@ -1,0 +1,13 @@
+{
+  "name": "lina-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jendela aplikasi LINA/KAITO",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

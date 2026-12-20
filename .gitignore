@@ -1,0 +1,105 @@
+# ==========================================================
+# Environment
+# ==========================================================
+backend/.env
+backend/.env.*
+backend/**/.env
+backend/**/.env.*
+!backend/.env.example
+
+# ==========================================================
+# Conversation & Memory
+# ==========================================================
+# Semua isi folder data itu pribadi: obrolan, ingatan, pengingat, pengaturan, lampiran, hasil.
+backend/src/data/
+obsidian-prompts/LINA Memory/
+obsidian-prompts/LINA Memory Index.md
+obsidian-prompts/LINA Belajar/
+obsidian-prompts/LINA Belajar Index.md
+
+# ==========================================================
+# Node Modules
+# ==========================================================
+backend/node_modules/
+frontend/node_modules/
+desktop/node_modules/
+
+# ==========================================================
+# Vision Runtime
+# ==========================================================
+backend/temp/
+backend/vision-service/*.jpg
+backend/vision-service/uploads/
+backend/vision-service/captures/
+backend/vision-service/logs/
+
+# Test Output
+backend/vision-service/desktop_test.jpg
+
+# ==========================================================
+# Python
+# ==========================================================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*$py.class
+
+venv/
+.venv/
+env/
+ENV/
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==========================================================
+# Build
+# ==========================================================
+build/
+dist/
+*.egg-info/
+
+# ==========================================================
+# Database
+# ==========================================================
+*.db
+*.sqlite
+*.sqlite3
+
+# ==========================================================
+# Cache
+# ==========================================================
+.cache/
+
+# ==========================================================
+# Logs
+# ==========================================================
+*.log
+
+# ==========================================================
+# IDE
+# ==========================================================
+.vscode/
+.idea/
+
+# ==========================================================
+# Temporary
+# ==========================================================
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+
+# ==========================================================
+# OS
+# ==========================================================
+.DS_Store
+Thumbs.db
+
+# Versi lama, cuma disimpan buat jaga-jaga
+_arsip/

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LINA</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1e1f22; overflow: hidden; }
+  canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+/* Halaman induk mengirim {state: 'idle'|'listening'|'thinking'|'speaking', level: 0..1|null, active: bool},
+   sama seperti human/index.html. */
+import { NeuralOrb } from './neuralOrb.js';
+import { OrbParams } from './orbStates.js';
+
+const STATES = { idle: 'idle', listening: 'listen', thinking: 'normal', speaking: 'speak' };
+const canvas = document.getElementById('c');
+const tell = (human) => { if (parent !== window) parent.postMessage({ human }, location.origin); };
+const params = new OrbParams();
+const st = { state: 'idle', since: 0, level: null, active: true };
+
+addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.source !== parent || !e.data) return;
+  if ('active' in e.data) st.active = !!e.data.active;
+  if ('level' in e.data) st.level = typeof e.data.level === 'number' ? Math.min(1, Math.max(0, e.data.level)) : null;
+  const next = STATES[e.data.state];
+  if (next && next !== st.state) { st.state = next; st.since = performance.now(); }
+});
+
+function fit() {
+  if (!innerWidth || !innerHeight) return;
+  // Bola sekitar setengah kanvas; kanvas boleh lewat tepi, yang keluar cuma cahaya tipis.
+  const css = Math.min(innerWidth * 1.5, innerHeight * 1.4);
+  canvas.style.width = canvas.style.height = css + 'px';
+  canvas.width = canvas.height = Math.min(1400, Math.round(css * Math.min(devicePixelRatio || 1, 2)));
+}
+addEventListener('resize', fit);
+fit();
+
+const orb = NeuralOrb.create(canvas);
+let last = 0, amp = 0;
+
+function frame(now) {
+  if (orb.contextLost) return tell('error');
+  requestAnimationFrame(frame);
+  if (!st.active || document.hidden || !innerWidth) { last = now; return; }
+  if (now - last < (st.state === 'idle' ? 31 : 15.5)) return;   // diam: 30 FPS, selain itu 60 FPS
+  const dt = last ? (now - last) / 1000 : 0;
+  last = now;
+  const s = now / 1000;
+  const voice = st.state !== 'speak' ? 0 : st.level ?? 0.35 + 0.25 * Math.sin(s * 11) * Math.sin(s * 4.3);
+  amp += (voice - amp) * 0.25;
+  orb.render({
+    t: s, dt, params: params.step(st.state, dt), stateAge: (now - st.since) / 1000,
+    amp, listen: st.state === 'listen' ? 0.2 + 0.1 * Math.sin(s * 2) : 0,
+    sinceWake: Infinity, sinceDone: Infinity, accent: '#8ab4ff',
+  });
+}
+
+window.Orb = { getState: () => st.state };
+if (orb) { requestAnimationFrame(frame); tell('ready'); } else tell('error');
+</script>
+</body>
+</html>
