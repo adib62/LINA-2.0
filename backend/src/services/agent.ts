@@ -7,8 +7,6 @@ import { broadcast } from "../websocket/websocket";
 import { ChatMessage } from "./history";
 import { logError } from "../utils/logger";
 import { extractJsonObject } from "../utils/json";
-import { AVAILABLE_MODELS } from "../config/models";
-import { GROQ_API_KEY } from "../config/env";
 import { sendTelegramMessage, StatusTelegram } from "./telegram";
 import { resolveOutputPath } from "../config/paths";
 import { markdownKeDocx } from "../utils/markdownDocx";
@@ -16,22 +14,6 @@ import { pesanError } from "../utils/pesanError";
 import { bacaJson, tulisJson } from "../utils/simpanJson";
 import { readPrompt } from "../prompts/buildPrompt";
 import { blokSumber, lupakanSumber, pasangPustaka, periksaKutipan, riset, saringSumber, Sumber } from "./risetAgent";
-
-/**
- * Model buat sub-agent paralel, dipisah dari model chat biasa (`groq/compound`
- * gak masuk karena internalnya udah fan-out ke beberapa model sendiri).
- * Tiap sub-agent dijatah model beda giliran (round-robin) supaya limit token/menit
- * Groq (per-model, bukan per-akun) gak numpuk di satu model pas 2-5 sub-agent
- * nembak bersamaan. Tanpa GROQ_API_KEY, semua sub-agent pakai model yang dipilih pengguna.
- */
-const SUB_AGENT_MODELS = AVAILABLE_MODELS
-    .filter(m => GROQ_API_KEY !== "" && m.provider === "groq" && m.id !== "groq/compound")
-    .map(m => m.id);
-
-function pickSubAgentModel(index: number, fallback: string): string {
-    if (SUB_AGENT_MODELS.length === 0) return fallback;
-    return SUB_AGENT_MODELS[index % SUB_AGENT_MODELS.length];
-}
 
 /** Isi file yang dilampirkan pengguna buat konteks tugas (lihat utils/fileText.ts). */
 export interface FileContext {
@@ -308,7 +290,8 @@ async function kerjakan(session: AgentSession, signal: AbortSignal, fileContexts
         role: p.role,
         task: p.task,
         cari: p.cari,
-        model: pickSubAgentModel(i, settings.model),
+        // Semua sub-agent pakai model pilihan di Pengaturan (Nemotron). Groq cuma dipakai buat mic.
+        model: settings.model,
         status: "queued",
         progress: 0,
         logs: []
