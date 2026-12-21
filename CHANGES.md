@@ -55,6 +55,7 @@ udah final di zip ini — tinggal `npm install` dan jalanin.
 - Riwayat obrolan menandai siapa yang jawab; jawaban asisten satunya gak dikirim biar gak saling nyontek.
 - Obrolan santai pakai suhu 0.8 (lebih hidup); perintah dan tool tetap 0.3.
 - Usulan cara ngobrol mingguan yang lama diganti sistem ini.
+- Cara ngomong dipisah: KAITO gw/lu (sesekali "bro", gak boleh tiga jawaban berturut-turut), LINA aku/kamu.
 
 ## Cara jalanin
 

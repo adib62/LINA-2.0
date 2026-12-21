@@ -1,3 +1,4 @@
+import { getPersona, kurangiBro } from "./persona";
 import { askGroq, AskOptions } from "./groq";
 import { ChatMessage } from "./history";
 import { dispatchTool } from "../tools/dispatcher";
@@ -58,7 +59,6 @@ const PENGINGAT_NGOBROL: ChatMessage = {
         "Sebelum menjawab pesan terakhir: balas satu objek JSON dan isi \"emosi\" sesuai suasananya. Ini obrolan " +
         "biasa: tanggapi isinya seperti teman (lihat CARA NGOBROL), jangan menawarkan tool, jangan tutup dengan " +
         "\"ada yang bisa aku bantu\", jangan bilang sudah melakukan sesuatu, dan jangan meniru jawabanmu sebelumnya. " +
-        "Pakai gw/lu: dirimu \"gw\", dia \"lu\" (\"gw\" di pesan pengguna = dia, jadi di jawabanmu jadi \"lu\"). " +
         "\"Bos\" atau \"Dipe\" paling sekali tiap beberapa jawaban."
 };
 
@@ -80,10 +80,11 @@ const PENGINGAT_TOOL: ChatMessage = {
         "sains) atau permintaan cek Wikipedia: pakai web.search jenis \"umum\". Cuaca atau hujan: pakai web.search jenis \"cuaca\" dan " +
         "isi \"kota\"; kalau kota tidak disebut, pakai kota tempat tinggal pengguna kalau kamu tahu, kalau tidak " +
         "tanyakan kotanya. Berita, harga, dan skor terkini: " +
-        INFO_TERKINI +
-        "Pakai gw/lu: dirimu \"gw\", pengguna \"lu\". Kata \"gw/gue/aku\" di pesan pengguna berarti si pengguna, " +
-        "jadi di jawabanmu dia jadi \"lu\". Contoh: ditanya \"makanan favorit gw apa?\", jawab \"Makanan favorit lu bakso.\""
+        INFO_TERKINI
 };
+
+/** Pengingat + cara manggil asisten yang lagi aktif (KAITO gw/lu, LINA aku/kamu). */
+const denganSapaan = (p: ChatMessage): ChatMessage => ({ role: p.role, content: `${p.content} ${getPersona().sapaan}` });
 
 /** Permintaan yang jelas butuh tool. Kalau model gak manggil, diminta ulang sekali. */
 const JELAS_BUTUH_TOOL = /\b(ing[ae]tin|ingatkan|wikipedia|cariin|carikan|googling|cuaca|hujan|ujan|gerimis)\b/i;
@@ -155,7 +156,7 @@ function adaAngkaKarangan(jawaban: string, sumber: string): boolean {
 /** Cadangan kalau jawaban LLM gak bisa dipercaya: kutip hasil teratas apa adanya. */
 function kutipHasil(data: unknown): string {
     const hasil = (data as { results?: { judul: string; isi: string; url: string }[] })?.results?.slice(0, 2) ?? [];
-    return "Ini yang gw temuin:\n" +
+    return `Ini yang ${getPersona().aku} temuin:\n` +
         hasil.map(h => `${h.judul}: ${h.isi.replace(/\s+/g, " ").slice(0, 300)} (${h.url})`).join("\n");
 }
 
@@ -192,7 +193,7 @@ function tolakKamera(toolCall: ToolCall, diminta: boolean): ToolResult | null {
         return { success: false, jawaban: "Izin kamera lagi dimatikan. Nyalain dulu di Pengaturan, bagian Vision." };
     }
     if (!diminta) {
-        return { success: false, jawaban: "Kameranya lagi mati. Bilang \"coba liat ini\" kalau mau gw liat." };
+        return { success: false, jawaban: `Kameranya lagi mati. Bilang "coba liat ini" kalau mau ${getPersona().aku} liat.` };
     }
     return null;
 }
@@ -206,15 +207,34 @@ export async function chatWithTools(
     signal: AbortSignal,
     options: AskOptions = {}
 ): Promise<ChatOutcome> {
+    const hasil = await jawabDenganTool(riwayat, signal, options);
+    if (getSettings().persona !== "kaito") return hasil;
+    try {
+        const json = JSON.parse(hasil.raw);
+        if (typeof json.indo !== "string") return hasil;
+        const lama = riwayat.filter(m => m.role === "assistant").map(m => coerceResponse(m.content).indo ?? "");
+        const baru = kurangiBro(json.indo, lama);
+        return baru === json.indo ? hasil : { ...hasil, raw: JSON.stringify({ ...json, indo: baru }) };
+    } catch {
+        return hasil;
+    }
+}
+
+async function jawabDenganTool(
+    riwayat: ChatMessage[],
+    signal: AbortSignal,
+    options: AskOptions
+): Promise<ChatOutcome> {
     const messages = riwayat.map(samakanFormat);
 
     const pesanTerakhir = messages[messages.length - 1];
     const pesan = pesanTerakhir?.role === "user" ? pesanMurni(pesanTerakhir.content) : "";
     const lampiran = pesanTerakhir?.role === "user" && adaLampiran(pesanTerakhir.content);
     const kamera = !lampiran && mintaKamera(pesan);
-    const pengingat = lampiran || MINTA_SESUATU.test(pesan) ? PENGINGAT_TOOL : PENGINGAT_NGOBROL;
+    const ngobrol = !(lampiran || MINTA_SESUATU.test(pesan));
+    const pengingat = denganSapaan(ngobrol ? PENGINGAT_NGOBROL : PENGINGAT_TOOL);
     // Obrolan santai lebih hidup (dan LINA/KAITO gak seragam) kalau jawabannya gak terlalu "aman".
-    const opsiPertama: AskOptions = pengingat === PENGINGAT_NGOBROL ? { ...options, temperature: 0.8 } : options;
+    const opsiPertama: AskOptions = ngobrol ? { ...options, temperature: 0.8 } : options;
 
     // "coba liat ini" pasti soal kamera, jadi gak usah nunggu model milih tool.
     let firstResponse = kamera
@@ -235,7 +255,7 @@ export async function chatWithTools(
     if (!parsed?.toolCall && (terkini || JELAS_BUTUH_TOOL.test(pesan))) {
         const ulang = await askGroq([
             ...messages,
-            PENGINGAT_TOOL,
+            denganSapaan(PENGINGAT_TOOL),
             {
                 role: "system",
                 content: "Permintaan terakhir butuh tool, tapi jawabanmu barusan tidak menyertakan toolCall " +
@@ -273,7 +293,7 @@ export async function chatWithTools(
         console.log(`⚠️ ${parsed?.toolCall?.name} ditolak: ${ditolak}`);
         firstResponse = await askGroq([
             ...messages,
-            PENGINGAT_TOOL,
+            denganSapaan(PENGINGAT_TOOL),
             {
                 role: "system",
                 content: `${ditolak} Jangan pakai ${parsed?.toolCall?.name}. Jawab langsung isi pesan terakhir pengguna.`
@@ -283,7 +303,7 @@ export async function chatWithTools(
 
         if (parsed && alasan(parsed)) {
             delete parsed.toolCall;
-            parsed.indo ||= "Sori, gw salah nangkep. Bisa diulang?";
+            parsed.indo ||= `Sori, ${getPersona().aku} salah nangkep. Bisa diulang?`;
             firstResponse = JSON.stringify(parsed);
         }
     }
@@ -341,7 +361,7 @@ export async function chatWithTools(
             // umum biasanya dari ingatan model dan sering benar, jadi cukup dikasih tanda.
             finalResponse = jawabanJson(terkini
                 ? kutipHasil(toolResult.data)
-                : `${coerceResponse(finalResponse).indo}\n\n(Ada angka di jawaban ini yang gak aku temuin di artikelnya, jadi cek lagi ya.)`);
+                : `${coerceResponse(finalResponse).indo}\n\n(Ada angka di jawaban ini yang gak ${getPersona().aku} temuin di artikelnya, jadi cek lagi ya.)`);
         }
     }
 

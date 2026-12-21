@@ -15,7 +15,7 @@ test("buku harian LINA dan KAITO terpisah dan beda", () => {
         const kaito = bacaDiri("kaito"), lina = bacaDiri("lina");
         assert.match(barisBagian(kaito, "Sifat & cara ngomong")[0], /cowok/);
         assert.match(barisBagian(lina, "Sifat & cara ngomong")[0], /cewek/);
-        assert.notDeepEqual(barisBagian(kaito, "Selera & pendapat gw"), barisBagian(lina, "Selera & pendapat gw"));
+        assert.notDeepEqual(barisBagian(kaito, "Selera & pendapat"), barisBagian(lina, "Selera & pendapat"));
         assert.deepEqual(barisBagian(kaito, "Kebiasaan & lelucon kita"), []);
         assert.ok(!konteksDiri("kaito").includes("Catatan perubahan"));
     } finally {

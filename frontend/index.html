@@ -1133,11 +1133,11 @@ if (SR) {
     // Fast-path pindah mode, tanpa nunggu LLM
     const low = final.toLowerCase();
     if (/(chat\s*mode|mode\s*chat|buka\s*chat|pindah\s*ke\s*chat)/.test(low)) {
-      document.getElementById('speechText').textContent = 'Oke, gw buka mode chat.';
+      document.getElementById('speechText').textContent = `Oke, ${settings.persona === 'kaito' ? 'gw' : 'aku'} buka mode chat.`;
       return switchMode('chat');
     }
     if (/(agent\s*mode|mode\s*agent|buka\s*agent)/.test(low)) {
-      document.getElementById('speechText').textContent = 'Oke, gw buka mode agent.';
+      document.getElementById('speechText').textContent = `Oke, ${settings.persona === 'kaito' ? 'gw' : 'aku'} buka mode agent.`;
       return switchMode('agent');
     }
     if (/(voice\s*mode|mode\s*voice|balik\s*ke\s*voice)/.test(low)) return switchMode('voice');

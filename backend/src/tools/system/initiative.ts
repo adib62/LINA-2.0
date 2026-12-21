@@ -1,3 +1,4 @@
+import { getPersona } from "../../services/persona";
 import { Tool } from "../tool";
 import { updateSettings } from "../../services/settings";
 
@@ -36,8 +37,8 @@ export const SetInitiative: Tool = {
         return {
             success: true,
             message: aktif
-                ? "Oke, gw bakal ingetin lagi kalau ada jadwal atau reminder."
-                : "Oke, gw diem dulu, gak bakal nyeletuk sendiri sampai lu bilang lagi.",
+                ? `Oke, ${getPersona().aku} bakal ingetin lagi kalau ada jadwal atau reminder.`
+                : `Oke, ${getPersona().aku} diem dulu, gak bakal nyeletuk sendiri sampai ${getPersona().kamu} bilang lagi.`,
             data: { initiativeEnabled: aktif }
         };
     }
