@@ -209,6 +209,9 @@ button:disabled { opacity: .55; cursor: default; }
 .s-note { font-size: 14px; color: var(--muted); }
 .learn-btn { min-height: 40px; padding: 0 14px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
 .learn-btn:disabled { opacity: .6; }
+.diri pre { white-space: pre-wrap; font: inherit; font-size: 14px; margin: 6px 0 10px; color: var(--muted, inherit); }
+#settingsOverlay .s-row span:has(> .learn-btn) { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.diri summary { cursor: pointer; padding: 6px 0; }
 #sesiBox { width: min(560px, 92vw); max-height: 80vh; margin: auto; padding: 18px; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 #sesiBox h2 { font-size: 17px; margin-bottom: 10px; }
 #sesiBox form { display: flex; justify-content: flex-end; margin-top: 12px; }
@@ -576,6 +579,23 @@ button:disabled { opacity: .55; cursor: default; }
       </div>
 
       <div class="s-sec">
+        <div class="s-sec-title">Kepribadian</div>
+        <div class="s-note">LINA dan KAITO masing-masing punya buku harian sendiri di Obsidian ("LINA - Diri", "KAITO - Diri"). Dari obrolan kalian mereka ngusulin perubahan sifat, selera, atau kebiasaan. Baru dipakai kalau lu klik Terima, dan bisa dibatalin.</div>
+        <div class="s-row"><div class="s-label" id="moodHari">Mood lu hari ini: -</div></div>
+        <div id="usulList"></div>
+        <div class="s-row"><div class="s-label">KAITO</div>
+          <span><button class="learn-btn" onclick="renungkan('kaito', this)">Renungin sekarang</button>
+          <button class="learn-btn" id="batalKaito" onclick="batalDiri('kaito')">Batalin perubahan terakhir</button></span>
+        </div>
+        <details class="diri"><summary>Isi buku harian KAITO</summary><pre id="diriKaito"></pre></details>
+        <div class="s-row"><div class="s-label">LINA</div>
+          <span><button class="learn-btn" onclick="renungkan('lina', this)">Renungin sekarang</button>
+          <button class="learn-btn" id="batalLina" onclick="batalDiri('lina')">Batalin perubahan terakhir</button></span>
+        </div>
+        <details class="diri"><summary>Isi buku harian LINA</summary><pre id="diriLina"></pre></details>
+      </div>
+
+      <div class="s-sec">
         <div class="s-sec-title">Belajar mandiri</div>
         <div class="s-row"><div class="s-label">Belajar sendiri</div>
           <div class="toggle" id="setLearning" onclick="toggleSetting('learningEnabled', this)"></div>
@@ -589,11 +609,6 @@ button:disabled { opacity: .55; cursor: default; }
         <div class="s-row"><div class="s-label">Hasil belajar</div>
         </div>
         <div id="learnList"></div>
-        <div class="s-row"><div class="s-label">Usulan cara ngobrol</div>
-          <button class="learn-btn" id="usulBtn" onclick="mintaUsulan()">Bikin usulan sekarang</button>
-        </div>
-        <div id="usulList"></div>
-        <div class="s-note">Seminggu sekali <span data-nama>LINA</span> ngusulin cara ngobrol baru dari obrolan kalian. Baru dipakai kalau lu klik Terima, terus ditulis ke catatan "conversation-style" di Obsidian (bisa diedit atau dihapus di sana).</div>
         <div class="s-note"><span data-nama>LINA</span> belajar otomatis dari obrolan dan Wikipedia saat kamu diam 3 menit, lalu ringkasannya masuk ke Obsidian (folder "LINA Belajar"). Kata kunci pencarian terkirim ke Wikipedia.</div>
       </div>
 
@@ -746,7 +761,7 @@ function connectWS() {
 
     if (data.status === 'INITIATIVE') return onInitiative(data);
 
-    if (data.status === 'USULAN_GAYA') return toast(`${nama()} punya ${data.jumlah} usulan cara ngobrol baru. Cek di Pengaturan, bagian Belajar mandiri.`);
+    if (data.status === 'USULAN_DIRI') return toast(`${NAMA_PERSONA[data.persona]} pengen berubah dikit: ${data.jumlah} usulan. Cek di Pengaturan, bagian Kepribadian.`);
 
     if (data.status === 'SPEAKING') {
       if (data.userVoice) document.getElementById('heardText').textContent = `"${data.userVoice}"`;
@@ -1195,7 +1210,7 @@ function openSettings() {
   document.getElementById('settingsOverlay').classList.add('open');
   loadVoices();
   loadLearning();
-  loadUsulan();
+  loadKepribadian();
 }
 
 async function loadLearning() {
@@ -1208,6 +1223,7 @@ async function loadLearning() {
       ['memori', 'Ingatan', d.memori.map(m => ({ id: m.text, text: m.text }))],
       ['gaul', 'Kata gaul', d.gaul.map(g => ({ id: g.id, text: `${g.kata}: ${g.yakin ? g.arti : 'belum yakin artinya'}`, url: g.sumber }))],
       ['ringkasan', 'Ringkasan obrolan', d.ringkasan.map(k => ({ id: k.id, text: k.teks }))],
+      ['orang', 'Orang di cerita lu', d.orang.map(o => ({ id: o.id, text: `${o.nama}${o.hubungan ? ` (${o.hubungan})` : ''}: ${o.catatan.join('; ') || '-'}` }))],
       ['pengetahuan', 'Dari Wikipedia', d.pengetahuan.map(k => ({ id: k.id, text: `${k.topik}: ${k.ringkasan}`, url: k.sumber[0] }))]
     ];
     const opened = new Set([...list.querySelectorAll('details[open]')].map(x => x.dataset.kind));
@@ -1223,32 +1239,42 @@ async function loadLearning() {
   } catch (e) { status.textContent = 'Gagal memuat hasil belajar: ' + e.message; }
 }
 
-async function loadUsulan() {
-  const list = document.getElementById('usulList');
-  try {
-    renderUsulan((await api('/api/gaya')).usulan);
-  } catch (e) { list.textContent = 'Gagal memuat usulan: ' + e.message; }
+const NAMA_PERSONA = { kaito: 'KAITO', lina: 'LINA' };
+const BAGIAN_DIRI = { sifat: 'sifat', selera: 'selera', kebiasaan: 'kebiasaan' };
+
+async function loadKepribadian() {
+  try { renderKepribadian(await api('/api/kepribadian')); }
+  catch (e) { document.getElementById('usulList').textContent = 'Gagal memuat kepribadian: ' + e.message; }
 }
 
-function renderUsulan(usulan) {
+function renderKepribadian(d) {
+  const jam = t => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('moodHari').textContent = 'Mood lu hari ini: ' +
+    (d.mood.length ? d.mood.slice(-6).map(m => `${jam(m.at)} ${m.mood}`).join(' → ') : 'belum kebaca');
+  document.getElementById('diriKaito').textContent = d.diri.kaito.trim() || '(kosong)';
+  document.getElementById('diriLina').textContent = d.diri.lina.trim() || '(kosong)';
+  document.getElementById('batalKaito').disabled = !d.bisaDibatalin.kaito;
+  document.getElementById('batalLina').disabled = !d.bisaDibatalin.lina;
+
   const list = document.getElementById('usulList');
-  const menunggu = usulan.filter(u => u.status === 'menunggu');
-  if (!menunggu.length) { list.innerHTML = '<div class="s-note">Belum ada usulan yang nunggu.</div>'; return; }
-  list.replaceChildren(...menunggu.map(u => {
+  if (!d.usulan.length) { list.innerHTML = '<div class="s-note">Belum ada usulan yang nunggu.</div>'; return; }
+  list.replaceChildren(...d.usulan.map(u => {
     const row = document.createElement('div');
     row.className = 'learn-item';
     const body = document.createElement('div');
-    const b = document.createElement('b'); b.textContent = u.teks;
-    const why = document.createElement('div'); why.className = 's-note'; why.textContent = 'Alasan: ' + u.alasan;
-    body.append(b, why);
+    const judul = document.createElement('b');
+    const apa = u.aksi === 'tambah' ? `+ ${u.teks}` : u.aksi === 'hapus' ? `hapus: ${u.lama}` : `${u.lama} → ${u.teks}`;
+    judul.textContent = `${NAMA_PERSONA[u.persona]} (${BAGIAN_DIRI[u.bagian]}): ${apa}`;
+    const why = document.createElement('div'); why.className = 's-note'; why.textContent = 'Kenapa: ' + (u.alasan || '-');
+    body.append(judul, why);
     const tombol = (label, terima) => {
       const t = document.createElement('button');
       t.className = 'learn-btn'; t.textContent = label;
       t.onclick = async () => {
         try {
-          await api('/api/gaya/' + encodeURIComponent(u.id), { method: 'POST', body: JSON.stringify({ terima }) });
+          await api('/api/kepribadian/usulan/' + encodeURIComponent(u.id), { method: 'POST', body: JSON.stringify({ terima }) });
           toast(terima ? 'Dipakai mulai jawaban berikutnya.' : 'Usulan dibuang.');
-          loadUsulan();
+          loadKepribadian();
         } catch (e) { toast('Gagal: ' + e.message, true); }
       };
       return t;
@@ -1258,15 +1284,23 @@ function renderUsulan(usulan) {
   }));
 }
 
-async function mintaUsulan() {
-  const btn = document.getElementById('usulBtn');
+async function renungkan(persona, btn) {
+  const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Lagi mikir...';
   try {
-    const d = await api('/api/gaya/usulkan', { method: 'POST', body: '{}' });
-    renderUsulan(d.usulan);
-    if (!d.baru.length) toast('Belum ada pola yang jelas buat diusulin.');
-  } catch (e) { toast('Gagal bikin usulan: ' + e.message, true); }
-  finally { btn.disabled = false; btn.textContent = 'Bikin usulan sekarang'; }
+    const d = await api('/api/kepribadian/renungkan', { method: 'POST', body: JSON.stringify({ persona }) });
+    renderKepribadian(d);
+    if (!d.baru.length) toast(d.bahan && d.bahan[persona] === 0 && !d.baru.length
+      ? `${NAMA_PERSONA[persona]} belum punya bahan: ngobrol dulu, tunggu dia belajar (lu diem 3 menit), baru coba lagi.`
+      : `${NAMA_PERSONA[persona]} belum nemu yang mau diubah.`);
+  } catch (e) { toast('Gagal: ' + e.message, true); }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+
+async function batalDiri(persona) {
+  if (!confirm(`Balikin buku harian ${NAMA_PERSONA[persona]} ke sebelum perubahan terakhir?`)) return;
+  try { renderKepribadian(await api('/api/kepribadian/batal', { method: 'POST', body: JSON.stringify({ persona }) })); toast('Dibalikin.'); }
+  catch (e) { toast('Gagal: ' + e.message, true); }
 }
 
 function learnItem(kind, it) {

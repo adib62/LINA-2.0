@@ -221,7 +221,7 @@ Mode terpisah dari chat biasa untuk tugas yang lebih kompleks:
 ### Ngobrol
 - Gaya gw/lu, nyambung ke obrolan beberapa hari terakhir
 - Panggil pakai nama, sapaan pagi, suara bertahap, bisa dipotong
-- Usulan cara ngobrol mingguan yang baru dipakai kalau disetujui
+- Kepribadian yang tumbuh: buku harian sendiri buat LINA dan KAITO, usulan perubahan baru dipakai kalau disetujui (bisa dibatalin), baca mood, dan ingat orang-orang di cerita lu
 
 ---
 

@@ -5,6 +5,7 @@ export interface ThreadMessage {
     role: "user" | "assistant";
     content: string;
     ts: number;
+    persona?: "lina" | "kaito";
 }
 
 export interface Thread {
@@ -109,12 +110,13 @@ export function deleteThread(id: string): boolean {
 export function appendMessage(
     id: string,
     role: ThreadMessage["role"],
-    content: string
+    content: string,
+    persona?: "lina" | "kaito"
 ): Thread | undefined {
     const thread = getThread(id);
     if (!thread) return undefined;
 
-    thread.messages.push({ role, content, ts: Date.now() });
+    thread.messages.push(persona ? { role, content, ts: Date.now(), persona } : { role, content, ts: Date.now() });
     thread.updatedAt = Date.now();
     persist();
 

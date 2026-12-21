@@ -17,7 +17,7 @@ import { chatWithTools } from "../services/chat";
 import { buildPrompt } from "../prompts/buildPrompt";
 import { removeMemory, updateMemory } from "../services/memory";
 import { buildKonteks } from "../services/context";
-import { catatObrolan, jalankanBelajar, lupakanThread, sinkronBelajar, statusBelajar, usulanSekarang } from "../services/learning";
+import { catatObrolan, jalankanBelajar, lupakanThread, sinkronBelajar, statusBelajar, renungkanSekarang } from "../services/learning";
 import { knowledgeStore, slangStore, summaryStore } from "../services/learningStore";
 import { getCurrentTime } from "../utils/time";
 import { coerceResponse } from "../utils/json";
@@ -38,7 +38,10 @@ import { runSchedulerOnce } from "../services/scheduler";
 import { broadcast } from "../websocket/websocket";
 import { getSystemStats } from "../services/systemStats";
 import { captureScreenshot } from "../vision/screenshot";
-import { daftarUsulan, putuskanUsulan } from "../services/usulanGaya";
+import { batalkanTerakhir, putuskan, statusKepribadian } from "../services/kepribadian";
+import { PersonaId } from "../services/persona";
+import { catatMood } from "../services/mood";
+import { orangStore } from "../services/orang";
 import { sttCloudSiap, transkripCloud } from "../services/sttCloud";
 import { panggilVision } from "../vision/client";
 
@@ -147,7 +150,7 @@ router.post("/chat", async (req, res) => {
 
     try {
         // Riwayat diambil per-thread, bukan global, biar tiap chat terpisah
-        const riwayat = riwayatThread(thread);
+        const riwayat = riwayatThread(thread, settings.persona);
         const isi = tempelLampiran(pesan, file);
 
         // Disimpan duluan, jadi pesannya gak hilang walau jawabannya gagal atau dibatalkan.
@@ -192,9 +195,10 @@ router.post("/chat", async (req, res) => {
         );
 
         catatObrolan(pesan, indo, thread?.id ?? null);
+        catatMood(parsed.mood);
 
         if (thread) {
-            appendMessage(thread.id, "assistant", indo);
+            appendMessage(thread.id, "assistant", indo, settings.persona);
             void ringkasBilaPerlu(thread.id, settings.model);
         }
 
@@ -483,27 +487,36 @@ router.post("/learning/run", async (_req, res) => {
 });
 
 /** id = id entri; buat ingatan (yang gak punya id) = teks ingatannya. */
-/* Usulan cara ngobrol dari obrolan seminggu terakhir, nunggu persetujuan pengguna. */
-router.get("/gaya", (_req, res) => {
-    res.json({ success: true, usulan: daftarUsulan() });
+/* Kepribadian yang tumbuh: buku harian tiap asisten, usulan perubahan, dan mood hari ini. */
+const personaDari = (v: unknown): PersonaId => v === "kaito" ? "kaito" : "lina";
+
+router.get("/kepribadian", (_req, res) => {
+    res.json({ success: true, ...statusKepribadian() });
 });
 
-router.post("/gaya/usulkan", async (_req, res) => {
+router.post("/kepribadian/renungkan", async (req, res) => {
     try {
-        const baru = await usulanSekarang();
-        res.json({ success: true, baru, usulan: daftarUsulan() });
+        const baru = await renungkanSekarang(personaDari(req.body?.persona));
+        res.json({ success: true, baru, ...statusKepribadian() });
     } catch (error) {
-        logError("Usulan gaya gagal dibuat.", error);
+        logError("Renungan kepribadian gagal.", error);
         res.status(500).json({ success: false, error: pesanError(error) });
     }
 });
 
-router.post("/gaya/:id", (req, res) => {
+router.post("/kepribadian/usulan/:id", (req, res) => {
     try {
-        res.json({ success: true, usulan: putuskanUsulan(req.params.id, req.body?.terima === true) });
+        res.json({ success: true, usulan: putuskan(req.params.id, req.body?.terima === true) });
     } catch (error) {
         res.status(400).json({ success: false, error: pesanError(error) });
     }
+});
+
+router.post("/kepribadian/batal", (req, res) => {
+    if (!batalkanTerakhir(personaDari(req.body?.persona))) {
+        return res.status(400).json({ success: false, error: "Belum ada perubahan yang bisa dibatalin." });
+    }
+    res.json({ success: true, ...statusKepribadian() });
 });
 
 router.post("/learning/delete", (req, res) => {
@@ -512,7 +525,8 @@ router.post("/learning/delete", (req, res) => {
         memori: removeMemory,
         gaul: x => slangStore.remove(x),
         pengetahuan: x => knowledgeStore.remove(x),
-        ringkasan: x => summaryStore.remove(x)
+        ringkasan: x => summaryStore.remove(x),
+        orang: x => orangStore.remove(x)
     };
     const jenis = String(req.body?.jenis ?? "");
 

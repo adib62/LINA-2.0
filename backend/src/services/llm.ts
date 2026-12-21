@@ -21,6 +21,8 @@ export interface AskOptions {
     /** Buat tulisan panjang: naikin batas bawaan effort dan batas waktunya. */
     maxTokens?: number;
     timeoutMs?: number;
+    /** Menimpa suhu bawaan effort (obrolan santai butuh lebih variatif). */
+    temperature?: number;
 }
 
 /** Groq SDK di-init lazy — cuma kalau key-nya ada, biar backend tetap jalan tanpa Groq. */
@@ -230,7 +232,7 @@ export async function askLLM(
     const params: CompletionParams = {
         model,
         messages,
-        temperature: preset?.temperature ?? GROQ_TEMPERATURE,
+        temperature: options.temperature ?? preset?.temperature ?? GROQ_TEMPERATURE,
         maxTokens: options.maxTokens ?? preset?.maxTokens ?? 1024,
         jsonMode,
         reasoningEffort: effort,

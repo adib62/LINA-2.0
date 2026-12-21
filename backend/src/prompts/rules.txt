@@ -9,6 +9,7 @@ Output HARUS memiliki struktur berikut:
     "indo":"...",
     "jepang":"...",
     "emosi":"...",
+    "mood":"...",
     "action":"add | replace | none",
     "old_memory":"...",
     "ingatan_baru":"...",

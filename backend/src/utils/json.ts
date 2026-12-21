@@ -10,6 +10,8 @@ export interface GroqResponse {
     topik?: string;
     /** Nada suara jawaban, lihat services/emosi.ts. */
     emosi?: string;
+    /** Tebakan mood pengguna dari pesannya, lihat services/mood.ts. */
+    mood?: string;
     toolCall?: ToolCall;
 }
 

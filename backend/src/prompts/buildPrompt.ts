@@ -3,6 +3,9 @@ import path from "path";
 import { registry } from "../tools/registry";
 import { getPersona, pakaiNama } from "../services/persona";
 import { PROMPT_EMOSI } from "../services/emosi";
+import { PROMPT_MOOD } from "../services/mood";
+import { konteksDiri } from "../services/kepribadian";
+import { getSettings } from "../services/settings";
 
 /**
  * Kalau env PROMPTS_DIR di-set (path ke folder di dalam vault Obsidian),
@@ -78,6 +81,8 @@ export function buildPrompt(
     ${persona.identitas}
     ${persona.gayaJepang}
     ${PROMPT_EMOSI}
+    ${PROMPT_MOOD}
+    ${konteksDiri(getSettings().persona)}
 
     INFORMASI SISTEM:
     -Waktu: ${waktu}

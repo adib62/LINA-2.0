@@ -3,12 +3,13 @@ import { embed, cos_sim } from "./embeddings";
 import { NVIDIA_API_KEY } from "../config/env";
 import { LEARNING_MODEL } from "../config/models";
 import { getSettings } from "./settings";
-import { listMemories, updateMemory } from "./memory";
+import { ingatanSesaat, listMemories, updateMemory } from "./memory";
 import { makeId } from "./store";
 import { cariKata, cariWikipedia } from "./wikipedia";
 import { buatTurn, getState, KnowledgeEntry, knowledgeStore, saveState, SlangEntry, slangStore, summaryStore } from "./learningStore";
 import { syncBelajarToObsidian } from "./obsidianSync";
-import { bikinUsulan } from "./usulanGaya";
+import { renungkan, tambahBahan } from "./kepribadian";
+import { catatOrang, namaOrang, orangStore } from "./orang";
 import { broadcast } from "../websocket/websocket";
 import { extractJsonObject } from "../utils/json";
 import { logError, logInfo } from "../utils/logger";
@@ -46,7 +47,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 export function catatObrolan(user: string, lina: string, threadId: string | null = null): void {
     lastTurnAt = Date.now();
     if (!getSettings().learningEnabled) return;
-    getState().pending.push(buatTurn(user, lina, threadId));
+    getState().pending.push(buatTurn(user, lina, threadId, getSettings().persona));
     saveState();
 }
 
@@ -103,7 +104,8 @@ export function amanDicari(query: string): boolean {
     if (query.length < 3 || query.length > 80) return false;
     if (/@|https?:|www\.|[\\/]|\d{5,}/i.test(query)) return false;
 
-    const nama = ["adib"];
+    // Nama orang di cerita pengguna juga gak boleh keluar ke internet.
+    const nama = ["adib", ...namaOrang()];
     for (const m of listMemories()) {
         const cocok = m.text.match(/\bnama\b[^:]*?(?::|\badalah\b)\s*([\p{L} ]+)/iu);
         if (cocok) nama.push(...cocok[1].toLowerCase().split(/\s+/).filter(x => x.length > 2));
@@ -122,6 +124,7 @@ Balas HANYA JSON:
   "ringkasan": "...",
   "memori": [{"teks":"...","topik":"...","bukti":"...","ganti":0}],
   "gaul": [{"kata":"...","arti":"...","contoh":"...","yakin":true}],
+  "orang": [{"nama":"...","hubungan":"...","catatan":"...","bukti":"..."}],
   "cari": ["..."]
 }
 
@@ -138,6 +141,8 @@ proyek, target, koreksi atau permintaan soal cara LINA bersikap).
 - "ganti": NOMOR memori lama yang jadi salah atau usang karena fakta baru ini, 0 kalau tidak ada.
   Contoh: memori lama "3. Pengguna suka bakso.", pengguna bilang "gw udah gak doyan bakso" →
   "teks": "Pengguna tidak suka bakso lagi.", "ganti": 3.
+- Cerita soal ORANG LAIN (teman sakit, adik ulang tahun) dicatat di "orang", bukan di sini. Di sini
+  cukup kalau menyangkut pengguna sendiri ("Pengguna punya adik bernama Nia").
 - Jangan catat basa-basi, keadaan sesaat (lagi gabut, lapar, ngantuk), perintah sekali pakai, pertanyaan, candaan, password,
   nomor kontak, alamat lengkap, atau fakta yang sudah ada.
 
@@ -146,6 +151,13 @@ bukan nama orang/aplikasi). "kata" ditulis persis seperti dipakai pengguna.
 - "yakin": true HANYA kalau pengguna sendiri menjelaskan artinya di obrolan ini (misalnya "sii itu
   maksudnya sih") atau mengoreksi arti yang salah. Kalau artinya cuma tebakanmu, false.
 - Jangan ulangi kata yang sudah ada di kamus, kecuali pengguna menjelaskan atau mengoreksi artinya.
+
+orang: orang di sekitar PENGGUNA yang dia ceritakan (teman, keluarga, pacar, dosen, rekan kerja),
+bukan tokoh publik, bukan LINA/KAITO, bukan pengguna sendiri.
+- "nama": nama atau panggilan persis seperti disebut pengguna.
+- "hubungan": hubungannya dengan pengguna, singkat ("teman kampus", "adik"). Kosongkan kalau tidak jelas.
+- "catatan": satu kalimat hal penting yang diceritakan soal orang itu ("lagi sakit", "baru jadian sama pengguna").
+- "bukti": kutipan PERSIS beberapa kata dari baris PENGGUNA yang menyebut orang itu.
 
 cari: maksimal 3 kata kunci topik UMUM untuk dibaca di Wikipedia, dari minat pengguna atau
 pertanyaan pengetahuan yang gagal dijawab LINA. Jangan pernah memuat nama orang biasa, alamat,
@@ -190,6 +202,7 @@ async function belajarObrolan(): Promise<string[]> {
         const bukti = teks(m.bukti).replace(/^pengguna:\s*/i, "");
         // Ingatan harus jelas soal siapa; "gw suka teh" bikin LINA ngira itu dirinya.
         if (!/\bpengguna\b/i.test(isi) || !dariUser.some(u => mengandung(u, bukti))) continue;
+        if (ingatanSesaat(isi)) continue;
 
         const lama = memoriLama[Number(m.ganti) - 1];
         await updateMemory(lama ? "replace" : "add", lama?.text ?? "", isi, teks(m.topik, 60));
@@ -209,6 +222,18 @@ async function belajarObrolan(): Promise<string[]> {
         else if (yakin) slangStore.update(ada.id, isi);
         else continue;
         log.push(`kata gaul: ${kata}${yakin ? ` = ${arti}` : " (belum yakin)"}`);
+    }
+
+    for (const o of daftar(hasil.orang)) {
+        const nama = teks(o.nama, 40);
+        if (!nama || !dariUser.some(u => mengandung(u, nama) && mengandung(u, teks(o.bukti)))) continue;
+        const dicatat = catatOrang(nama, teks(o.hubungan, 80), teks(o.catatan, 200));
+        if (dicatat) log.push(`orang: ${dicatat}${teks(o.catatan) ? ` (${teks(o.catatan, 80)})` : ""}`);
+    }
+
+    // Bahan buku harian, dipisah per asisten yang lagi ngobrol waktu itu.
+    for (const persona of ["kaito", "lina"] as const) {
+        tambahBahan(persona, batch.filter(t => masihAda.has(t.id) && (t.persona ?? "lina") === persona));
     }
 
     const ringkasan = teks(hasil.ringkasan, 800);
@@ -331,10 +356,11 @@ export async function jalankanBelajar(paksa = false): Promise<HasilBelajar> {
         const waktunyaRiset = now - state.lastRisetAt >= JEDA_RISET_MS && state.riset < RISET_PER_HARI;
         if (paksa || waktunyaRiset) log.push(...await riset());
 
-        const usulan = await bikinUsulan(tanyaJson, summaryStore.all(), false);
-        if (usulan.length > 0) {
-            log.push(...usulan.map(u => `usulan gaya: ${u.teks}`));
-            broadcast({ status: "USULAN_GAYA", jumlah: usulan.length });
+        for (const persona of ["kaito", "lina"] as const) {
+            const usulan = await renungkan(tanyaJson, persona);
+            if (usulan.length === 0) continue;
+            log.push(...usulan.map(u => `usulan ${persona}: ${u.teks || u.lama}`));
+            broadcast({ status: "USULAN_DIRI", persona, jumlah: usulan.length });
         }
 
         cobaLagiAt = 0;
@@ -353,12 +379,12 @@ export async function jalankanBelajar(paksa = false): Promise<HasilBelajar> {
 
 /** Salin semua hasil belajar ke vault Obsidian. Ingatan punya sinkronnya sendiri di memory.ts. */
 export function sinkronBelajar(): void {
-    syncBelajarToObsidian(knowledgeStore.all(), slangStore.all(), summaryStore.all());
+    syncBelajarToObsidian(knowledgeStore.all(), slangStore.all(), summaryStore.all(), orangStore.all());
 }
 
-/** Dari tombol di Pengaturan: bikin usulan cara ngobrol sekarang juga. */
-export function usulanSekarang() {
-    return bikinUsulan(tanyaJson, summaryStore.all(), true);
+/** Dari tombol di Pengaturan: renungan sekarang juga, gak nunggu jeda. */
+export function renungkanSekarang(persona: "kaito" | "lina") {
+    return renungkan(tanyaJson, persona, true);
 }
 
 export function startLearning(): void {
@@ -383,7 +409,8 @@ export function statusBelajar() {
         memori: listMemories(),
         gaul: slangStore.all(),
         pengetahuan: knowledgeStore.all(),
-        ringkasan: summaryStore.all()
+        ringkasan: summaryStore.all(),
+        orang: orangStore.all()
     };
 }
 

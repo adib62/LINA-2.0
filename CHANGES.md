@@ -42,6 +42,20 @@ Tambahan:
 Ringkasan semua perubahan dari 4 tahap pengerjaan. Backend dan frontend-nya
 udah final di zip ini — tinggal `npm install` dan jalanin.
 
+## Kepribadian yang tumbuh sendiri (2026-12-21)
+
+- LINA dan KAITO masing-masing punya buku harian di Obsidian ("LINA - Diri", "KAITO - Diri"): sifat,
+  selera, kebiasaan. Isi awalnya sengaja beda jauh (KAITO cowok ceplas-ceplos, LINA cewek hangat).
+- Tiap ~6 jam mereka merenungkan obrolan masing-masing dan ngusulin maksimal 2 perubahan. Baru dipakai
+  kalau diterima di Pengaturan > Kepribadian; tiap perubahan dicatat dan bisa dibatalin.
+- Baca mood: tiap jawaban nebak mood pengguna (capek, sedih, seneng, ...), mood hari ini ikut ke prompt,
+  dan cara ngobrolnya menyesuaikan.
+- Orang di cerita pengguna (teman, keluarga, dosen) diingat di "Orang", disambung kalau disebut lagi,
+  muncul di Obsidian (LINA Belajar/Orang) dan bisa dihapus. Namanya gak pernah dicari ke internet.
+- Riwayat obrolan menandai siapa yang jawab; jawaban asisten satunya gak dikirim biar gak saling nyontek.
+- Obrolan santai pakai suhu 0.8 (lebih hidup); perintah dan tool tetap 0.3.
+- Usulan cara ngobrol mingguan yang lama diganti sistem ini.
+
 ## Cara jalanin
 
 **Opsi cepat** — backend + vision-service sekaligus, satu perintah (jalan di Windows via Git Bash

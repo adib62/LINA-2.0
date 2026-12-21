@@ -213,16 +213,18 @@ export async function chatWithTools(
     const lampiran = pesanTerakhir?.role === "user" && adaLampiran(pesanTerakhir.content);
     const kamera = !lampiran && mintaKamera(pesan);
     const pengingat = lampiran || MINTA_SESUATU.test(pesan) ? PENGINGAT_TOOL : PENGINGAT_NGOBROL;
+    // Obrolan santai lebih hidup (dan LINA/KAITO gak seragam) kalau jawabannya gak terlalu "aman".
+    const opsiPertama: AskOptions = pengingat === PENGINGAT_NGOBROL ? { ...options, temperature: 0.8 } : options;
 
     // "coba liat ini" pasti soal kamera, jadi gak usah nunggu model milih tool.
     let firstResponse = kamera
         ? JSON.stringify({ indo: "", jepang: "", toolCall: { name: "vision.look", args: { aksi: "webcam" } } })
-        : await askGroq([...messages, pengingat], signal, options);
+        : await askGroq([...messages, pengingat], signal, opsiPertama);
     let parsed = parseGroqResponse(firstResponse);
 
     // JSON-nya kepotong (biasanya model kejebak ngulang kalimat): minta sekali lagi.
     if (!parsed && firstResponse.trimStart().startsWith("{")) {
-        firstResponse = await askGroq([...messages, pengingat], signal, options);
+        firstResponse = await askGroq([...messages, pengingat], signal, opsiPertama);
         parsed = parseGroqResponse(firstResponse);
     }
 

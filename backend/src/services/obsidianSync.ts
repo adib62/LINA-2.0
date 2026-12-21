@@ -1,3 +1,4 @@
+import { Orang } from "./orang";
 import * as fs from "fs";
 import * as path from "path";
 import { logError } from "../utils/logger";
@@ -163,7 +164,8 @@ export function syncMemoryToObsidian(memories: MemoryEntry[]): void {
 export function syncBelajarToObsidian(
     pengetahuan: KnowledgeEntry[],
     gaul: SlangEntry[],
-    ringkasan: SummaryEntry[]
+    ringkasan: SummaryEntry[],
+    orang: Orang[] = []
 ): void {
     const vaultDir = process.env.PROMPTS_DIR?.trim();
     if (!vaultDir || !fs.existsSync(vaultDir)) return;
@@ -173,6 +175,7 @@ export function syncBelajarToObsidian(
         if (fs.existsSync(dir)) kosongkanFolder(dir);
         fs.mkdirSync(path.join(dir, "Pengetahuan"), { recursive: true });
         fs.mkdirSync(path.join(dir, "Obrolan"), { recursive: true });
+        fs.mkdirSync(path.join(dir, "Orang"), { recursive: true });
 
         const kembali = "\n\n---\n\n[[LINA Belajar Index|↑ index]]\n";
         const tulis = (nama: string, isi: string) =>
@@ -202,6 +205,14 @@ export function syncBelajarToObsidian(
             ? kata.map(g => `- **${g.kata}**: ${g.arti}${g.contoh ? ` (contoh: "${g.contoh}")` : ""}`).join("\n")
             : "_Belum ada._"));
 
+        const namaOrang: string[] = [];
+        for (const o of orang) {
+            const nama = slugify(o.nama, 40) || "orang";
+            namaOrang.push(nama);
+            tulis(`Orang/${nama}`, `# ${o.nama}\n\n${o.hubungan ? `Hubungan: ${o.hubungan}\n\n` : ""}` +
+                (o.catatan.map(c => `- ${c}`).join("\n") || "_Belum ada catatan._"));
+        }
+
         const tautan = (folder: string, nama: string[]) =>
             nama.length > 0 ? nama.map(n => `- [[LINA Belajar/${folder}/${n}|${n}]]`).join("\n") : "_Belum ada._";
 
@@ -211,6 +222,7 @@ export function syncBelajarToObsidian(
             "buat menghapus catatan, pakai Pengaturan > Belajar mandiri.\n\n" +
             `## Dari internet\n\n${tautan("Pengetahuan", [...perTopik.keys()])}\n\n` +
             `## Ringkasan obrolan\n\n${tautan("Obrolan", [...perHari.keys()].sort().reverse())}\n\n` +
+            `## Orang di cerita pengguna\n\n${tautan("Orang", namaOrang)}\n\n` +
             "## Bahasa\n\n- [[LINA Belajar/Kata Gaul|Kata Gaul]]\n\n[[LINA Memory Index|Ingatan tentang pengguna]]\n",
             "utf-8");
     } catch (error) {

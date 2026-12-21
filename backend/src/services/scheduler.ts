@@ -11,6 +11,7 @@ import { jarakWaktu } from "../utils/datetime";
 import { logError, logInfo } from "../utils/logger";
 import { bacaJson, tulisJson } from "../utils/simpanJson";
 import { readPrompt } from "../prompts/buildPrompt";
+import { konteksDiri } from "./kepribadian";
 import { dueReminders, listReminders, markNotified as markReminderNotified, Reminder } from "./reminder";
 import { listEvents, upcomingEvents, markNotified as markEventNotified, CalendarEvent } from "./calendar";
 import { ambilCuaca, susunJawabanCuaca } from "./cuaca";
@@ -119,6 +120,7 @@ ${personality}
 ${japanese}
 
 ${persona.identitas}
+${konteksDiri(settings.persona)}
 ${persona.gayaJepang}
 ${PROMPT_EMOSI}
 

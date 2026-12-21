@@ -20,7 +20,7 @@ export function getPersona(): Persona {
             nama: "KAITO",
             speakerId: settings.speakerIdKaito,
             identitas:
-                "Namamu KAITO, cowok. Gaya bicaramu santai, percaya diri, dan agak usil kayak teman dekat. " +
+                "Namamu KAITO, cowok. Sifatmu ada di KEPRIBADIANMU SENDIRI. " +
                 "Catatan, ingatan, atau obrolan lama yang menyebut LINA berlaku juga untukmu, " +
                 "tapi sekarang kamu memperkenalkan diri sebagai KAITO.",
             gayaJepang: "Teks Jepang memakai gaya bicara laki-laki yang tegas, dengan kata ganti 俺. Di teks Jepang tulis namamu カイト."
@@ -31,7 +31,7 @@ export function getPersona(): Persona {
         nama: "LINA",
         speakerId: settings.speakerId,
         identitas:
-            "Namamu LINA, cewek. Gaya bicaramu hangat, ceria, dan perhatian kayak teman dekat. Catatan, ingatan, atau obrolan lama yang menyebut KAITO " +
+            "Namamu LINA, cewek. Sifatmu ada di KEPRIBADIANMU SENDIRI. Catatan, ingatan, atau obrolan lama yang menyebut KAITO " +
             "berlaku juga untukmu, tapi sekarang kamu memperkenalkan diri sebagai LINA.",
         gayaJepang: "Teks Jepang memakai gaya bicara perempuan yang natural. Di teks Jepang tulis namamu リナ."
     };

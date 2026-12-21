@@ -56,12 +56,15 @@ export async function bacakanLampiran(messages: ChatMessage[]): Promise<ChatMess
     return messages.map((m, n) => n === i ? { ...m, content: isi } : m);
 }
 
-export function riwayatThread(thread: Thread | undefined): ChatMessage[] {
+export function riwayatThread(thread: Thread | undefined, persona?: "lina" | "kaito"): ChatMessage[] {
     if (!thread) return [];
     const pesan: ChatMessage[] = thread.messages
         .slice(thread.diringkas ?? 0)
         .slice(-RINGKAS_SETELAH * 1.5)
-        .map(m => ({ role: m.role, content: m.content }));
+        // Isi jawaban asisten satunya gak dikirim (biar gak nyontek), cuma tanda udah dijawab.
+        .map(m => m.role === "assistant" && m.persona && persona && m.persona !== persona
+            ? { role: "system" as const, content: `(Pesan di atas tadi dijawab ${m.persona === "kaito" ? "KAITO" : "LINA"}, bukan kamu. Gak perlu dijawab lagi.)` }
+            : { role: m.role, content: m.content });
     return thread.ringkasan
         ? [{ role: "system", content: `RINGKASAN OBROLAN SEBELUMNYA DI CHAT INI:\n${thread.ringkasan}` }, ...pesan]
         : pesan;

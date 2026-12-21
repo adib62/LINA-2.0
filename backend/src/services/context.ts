@@ -1,3 +1,5 @@
+import { konteksMood } from "./mood";
+import { konteksOrang } from "./orang";
 import { aturanSikap, searchMemory, topikContextBlock } from "./memory";
 import { searchVault } from "./vaultIndex";
 import { learningContextBlock } from "./learning";
@@ -8,6 +10,8 @@ export async function buildKonteks(pesan: string): Promise<string> {
 
     return (
         aturanSikap() +
+        konteksMood() +
+        konteksOrang(pesan) +
         (await searchMemory(pesan)) +
         topikContextBlock() +
         (await learningContextBlock(pesan)) +

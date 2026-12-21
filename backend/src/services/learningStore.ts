@@ -39,6 +39,8 @@ export interface Turn {
     user: string;
     lina: string;
     threadId: string | null;
+    /** Asisten yang lagi aktif waktu itu: bahan buku harian masing-masing. */
+    persona?: "lina" | "kaito";
 }
 
 interface LearningState {
@@ -64,12 +66,13 @@ const MAX_PENDING = 200;
 const statePath = path.join(process.cwd(), "src", "data", "learning-state.json");
 
 let nomor = 0;
-export function buatTurn(user: string, lina: string, threadId: string | null): Turn {
+export function buatTurn(user: string, lina: string, threadId: string | null, persona?: "lina" | "kaito"): Turn {
     return {
         id: `${Date.now()}_${nomor++}`,
         user: user.slice(0, 1500),
         lina: lina.slice(0, 500),
-        threadId
+        threadId,
+        persona
     };
 }
 

@@ -3,7 +3,7 @@ import cors from 'cors';
 import path from 'path';
 
 import { HOST, PORT } from './config/env';
-import { getHistory, addHistory } from './services/history';
+import { addHistory, riwayatUntuk } from './services/history';
 import { setupWebsocketServer, kirimKeFrontend, broadcast } from './websocket/websocket';
 import { generateVoice, pecahKalimat } from './services/voicevox';
 import { bacaEmosi, Emosi } from './services/emosi';
@@ -12,6 +12,7 @@ import { initVaultIndex } from './services/vaultIndex';
 import { buildKonteks } from './services/context';
 import { catatObrolan, startLearning } from './services/learning';
 import { buildPrompt } from './prompts/buildPrompt';
+import { catatMood } from './services/mood';
 import { chatWithTools } from './services/chat';
 import { translateToJapanese } from './services/translator';
 import { asalDiizinkan } from './utils/asalLokal';
@@ -100,7 +101,7 @@ app.post('/api/tanya', async (req, res) => {
 
         const messagesForGroq: ChatMessage[] = [
             { role: "system", content: sifatLina },
-            ...getHistory(),
+            ...riwayatUntuk(settings.persona),
             { role: "user", content: pesan }
         ];
 
@@ -117,7 +118,7 @@ app.post('/api/tanya', async (req, res) => {
         }
 
         addHistory("user", pesan);
-        addHistory("assistant", raw);
+        addHistory("assistant", raw, settings.persona);
 
         logRawResponse(waktuSekarang, raw);
 
@@ -148,6 +149,7 @@ app.post('/api/tanya', async (req, res) => {
             );
 
             catatObrolan(pesan, teksIndo);
+            catatMood(parseData.mood);
 
         } catch (error) {
             logError("Gagal nge-parse JSON dari Groq!", error);
