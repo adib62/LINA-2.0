@@ -11,7 +11,9 @@ const normalizedPrompt = (name: string) =>
 
 test("LINA punya reaksi ngambek, cemburu playful, dan manja yang kontekstual", () => {
     const lina = normalizedPrompt("persona-lina.txt");
-    assert.ok(lina.includes("salah menyebut namamu"));
+    assert.ok(lina.includes("menyapamu langsung dengan nama kaito"));
+    assert.ok(lina.includes("satu kejadian salah nama hanya mendapat satu protes"));
+    assert.ok(lina.includes("jangan mengulang permintaan"));
     assert.ok(lina.includes("cemburu kecil yang lucu"));
     assert.ok(lina.includes("sedikit manja"));
     assert.ok(lina.includes("jangan melarang dipe bicara dengan orang lain"));
