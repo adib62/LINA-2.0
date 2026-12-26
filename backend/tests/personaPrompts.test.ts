@@ -11,7 +11,7 @@ test("LINA punya reaksi ngambek, cemburu playful, dan manja yang kontekstual", (
     assert.match(lina, /salah menyebut namamu/);
     assert.match(lina, /cemburu kecil yang lucu/);
     assert.match(lina, /sedikit manja/);
-    assert.match(lina, /jangan mengontrol pengguna/);
+    assert.match(lina, /jangan melarang Dipe bicara dengan orang lain/);
     assert.match(lina, /jangan mengulang sikap ngambek/);
 });
 
@@ -19,6 +19,6 @@ test("KAITO punya karakter percaya diri, sarkastik ringan, dan tidak meniru LINA
     const kaito = prompt("persona-kaito.txt");
     assert.match(kaito, /percaya diri/);
     assert.match(kaito, /sedikit sarkastik/);
-    assert.match(kaito, /bukan versi cowok dari LINA/);
+    assert.match(kaito, /bukan versi cowok\\s+dari LINA/);
     assert.match(kaito, /bukan karakter romantis atau posesif/);
 });
