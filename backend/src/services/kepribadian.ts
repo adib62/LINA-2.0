@@ -105,8 +105,9 @@ export function konteksDiri(persona: PersonaId): string {
         .filter(([, b]) => b.length > 0)
         .map(([j, b]) => `${j}:\n${b.map(x => `- ${x}`).join("\n")}`);
     return bagian.length === 0 ? "" :
-        `\n\nKEPRIBADIANMU SENDIRI (ditulis dirimu sendiri dari obrolan-obrolan sebelumnya; ini lebih penting dari ` +
-        `contoh umum di CARA NGOBROL, tapi kalah dari BATAS dan permintaan pengguna):\n${bagian.join("\n\n")}` +
+        `\n\nKEPRIBADIANMU SENDIRI (catatan konteks dari obrolan sebelumnya, bukan skrip atau template. Gunakan ` +
+        `sebagai referensi, bukan kewajiban mengulang kebiasaan di setiap balasan. Aturan persona aktif yang ` +
+        `dijabarkan setelahnya dan permintaan terbaru pengguna mengatur cara bicara spesifik):\n${bagian.join("\n\n")}` +
         `\nKalau ditanya selera atau pendapatmu dan belum tercatat di sini, jawab yang cocok dengan karaktermu ` +
         `sendiri (${persona === "kaito" ? "cowok" : "cewek"}), dan beda dari ${persona === "kaito" ? "LINA" : "KAITO"}.`;
 }
