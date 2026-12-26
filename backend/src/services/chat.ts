@@ -16,6 +16,7 @@ import { kameraAktif, keluarKamera, matikanKamera, nyalakanKamera } from "../vis
 import { lanjutSesudahChrome, tanganiPilot } from "../pilot/pilot";
 import { jawabProfil, mintaChrome } from "./profilChrome";
 import { getSettings } from "./settings";
+import { buildReactionInstruction } from "./reactionGuard";
 import { adaLampiran, pesanMurni } from "./riwayat";
 
 export interface ChatOutcome {
@@ -273,6 +274,15 @@ async function jawabDenganTool(
                 "dengan nama dari daftar itu. Kalau maksudnya bukan itu, jawab biasa."
         };
     }
+
+    const reactionInstruction = buildReactionInstruction(messages, getSettings().persona);
+    if (reactionInstruction) {
+        pengingat = {
+            role: "system",
+            content: `${pengingat.content}\n\n${reactionInstruction}`
+        };
+    }
+
     // Obrolan santai lebih hidup (dan LINA/KAITO gak seragam) kalau jawabannya gak terlalu "aman".
     const opsiPertama: AskOptions = ngobrol ? { ...options, temperature: 0.8 } : options;
 
