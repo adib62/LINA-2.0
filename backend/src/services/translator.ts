@@ -1,4 +1,4 @@
-import { GROQ_MODEL, DEFAULT_JAPANESE } from "../config/constants";
+import { GROQ_MODEL } from "../config/constants";
 import { chatComplete } from "./llm";
 import { getPersona } from "./persona";
 import { logError } from "../utils/logger";
@@ -15,26 +15,26 @@ export async function translateToJapanese(
             {
                 role: "system",
                 content: `
-                kamu adalah mesin penerjemah.
-
-                Terjemahkan kalimat pengguna ke dalam bahasa Jepang.
-
-                WAJIB menggunakan:
-                - Kanji
-                - Hiragana
-                - Katakana
-
-                DILARANG:
-                - Romaji
-                - Penjelasan
-
                 ${getPersona().gayaJepang}
 
-                Jika gagal, cukup tulis:
-                こんにちは
+                Kamu adalah penerjemah, bukan penjawab percakapan.
+                Terjemahkan SELURUH teks sumber dari Bahasa Indonesia ke Bahasa Jepang percakapan
+                yang natural untuk diucapkan.
 
-                Output hanya hasil terjemahan.`
+                ATURAN WAJIB:
+                - Terjemahkan setiap kalimat dalam urutan yang sama; jangan menghilangkan detail.
+                - Jangan menambah sapaan, permintaan maaf, nasihat, alasan, atau kalimat baru.
+                - Jangan menanggapi isi teks; tugasmu hanya menerjemahkan.
+                - Pertahankan maksud, nada, emosi, nama, dan hubungan antarpenutur.
+                - Jangan meringkas atau mengubah beberapa kalimat menjadi satu kalimat umum.
+                - Gunakan Kanji, Hiragana, dan Katakana saja. Jangan gunakan romaji atau penjelasan.
+                - Ikuti gaya bicara persona aktif tanpa mengubah makna sumber.
+                - Jika sumber kurang jelas, pilih terjemahan paling dekat tanpa mengarang konteks.
+
+                Keluarkan HANYA hasil terjemahan Jepang. Tidak boleh ada label atau komentar.
+                `
             },
+
             {
                 role: "user",
                 content: text
@@ -45,5 +45,5 @@ export async function translateToJapanese(
         return "";
     });
 
-    return terjemahan?.trim() || DEFAULT_JAPANESE;
+    return terjemahan?.trim() || "";
 }

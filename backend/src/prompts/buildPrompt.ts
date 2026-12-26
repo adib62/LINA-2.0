@@ -83,6 +83,7 @@ export function buildPrompt(
     ${PROMPT_EMOSI}
     ${PROMPT_MOOD}
     ${konteksDiri(getSettings().persona)}
+    ${readPrompt(getSettings().persona === "lina" ? "persona-lina" : "persona-kaito")}
 
     INFORMASI SISTEM:
     -Waktu: ${waktu}

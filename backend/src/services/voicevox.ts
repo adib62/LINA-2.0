@@ -1,6 +1,7 @@
-import { namaKatakana } from "./persona";
+import { namaKatakana, type PersonaId } from "./persona";
 import { VOICEVOX_API_URL } from "../config/env";
-import { Emosi, pilihGaya } from "./emosi";
+import { Emosi } from "./emosi";
+import { resolveVoiceStyle } from "./voiceProfiles";
 
 /**
  * Potong teks Jepang per kalimat, biar kalimat pertama bisa langsung dibacain. Potongan yang terlalu
@@ -21,18 +22,19 @@ export async function generateVoice(
     text: string,
     speakerId: number,
     signal: AbortSignal,
-    emosi: Emosi = "normal"
+    emosi: Emosi = "normal",
+    personaId: PersonaId = "lina"
 ): Promise<string> {
     text = namaKatakana(text);
 
-    // Daftar suara gagal diambil → tetap bersuara pakai gaya aslinya.
+    // Jika katalog gagal, kurva persona tetap diterapkan ke speaker pilihan pengguna.
     const karakter = (await listVoices().catch(() => [])).find(v => v.gaya.some(g => g.id === speakerId));
-    const gaya = karakter ? pilihGaya(karakter.gaya, emosi) : { id: speakerId, tiruan: null };
+    const gaya = resolveVoiceStyle(karakter?.gaya ?? [], emosi, speakerId, personaId);
     speakerId = gaya.id;
 
     console.log("=============== TEKS KE VOICEVOX ===============");
     console.log("TEKS JEPANG :", text);
-    console.log(`EMOSI : ${emosi} (gaya ${speakerId}${gaya.tiruan ? ", ditiru lewat nada" : ""})`);
+    console.log(`PERSONA : ${personaId} | EMOSI : ${emosi} (gaya ${gaya.styleName ?? speakerId}${gaya.tuning ? ", kurva AudioQuery" : ""})`);
     console.log("==============================")
 
     const params = new URLSearchParams({
@@ -56,11 +58,11 @@ export async function generateVoice(
 
     const queryJson = await queryResponse.json();
 
-    if (gaya.tiruan) {
-        queryJson.speedScale *= gaya.tiruan.tempo;
-        queryJson.pitchScale += gaya.tiruan.nada;
-        queryJson.intonationScale *= gaya.tiruan.intonasi;
-        queryJson.volumeScale *= gaya.tiruan.volume;
+    if (gaya.tuning) {
+        queryJson.speedScale *= gaya.tuning.tempo;
+        queryJson.pitchScale += gaya.tuning.nada;
+        queryJson.intonationScale *= gaya.tuning.intonasi;
+        queryJson.volumeScale *= gaya.tuning.volume;
     }
 
     console.log("query json OK!");

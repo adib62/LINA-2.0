@@ -1129,6 +1129,7 @@ function updateHuman() {
    VOICE MODE — MIC / STT
    ===================================================================== */
 let recognition = null, micOn = false, recRunning = false, voiceTurn = 0, groqSiap = false;
+let lastVoiceTranscriptKey = "", lastVoiceTranscriptAt = 0;
 const SR = /Electron/.test(navigator.userAgent) ? MicLokal : window.SpeechRecognition || window.webkitSpeechRecognition;
 
 if (SR) {
@@ -1157,10 +1158,24 @@ if (SR) {
   recognition.onresult = async ev => {
     if (!micOn) return;
 
-    let final = '', interim = '';
+    const finalParts = [];
+    let interim = '';
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
-      if (ev.results[i].isFinal) final += ev.results[i][0].transcript.trim();
+      if (ev.results[i].isFinal) finalParts.push(ev.results[i][0].transcript.trim());
       else interim += ev.results[i][0].transcript;
+    }
+    const final = finalParts.join(' ').replace(/\s+/g, ' ').trim();
+
+    // Deduplikasi dilakukan sebelum interupsi agar hasil STT ganda tidak memotong audio.
+    if (final) {
+      const transcriptKey = final.normalize('NFKC').toLocaleLowerCase('id-ID')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      const now = Date.now();
+      if (transcriptKey && transcriptKey === lastVoiceTranscriptKey && now - lastVoiceTranscriptAt < 4000) {
+        return;
+      }
+      lastVoiceTranscriptKey = transcriptKey;
+      lastVoiceTranscriptAt = now;
     }
 
     if (interim) document.getElementById('heardText').textContent = `Mendengarkan: "${interim}..."`;

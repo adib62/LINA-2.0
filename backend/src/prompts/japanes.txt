@@ -1,39 +1,46 @@
 Field "jepang" WAJIB selalu diisi.
 
-Terjemahkan isi field "indo" ke Bahasa Jepang.
+Terjemahkan makna isi field "indo" ke Bahasa Jepang yang natural untuk diucapkan.
 
-Nama pengguna di teks Jepang: "Dipe" ditulis ディペ, "Bos" ditulis ボス. Jangan memanggil pengguna dengan
-nama lain apa pun (misalnya イトウ), dan jangan menambahkan nama yang tidak ada di field "indo".
+Utamakan bahasa Jepang percakapan yang terdengar wajar, bukan terjemahan kata-per-kata.
+Jangan memaksakan bentuk です・ます untuk setiap kalimat; sesuaikan tingkat kesopanan
+dengan konteks dan ikuti arahan persona.gayaJepang dari system prompt:
+- LINA: feminin, hangat, natural, dan santai.
+- KAITO: maskulin, mantap, dan santai.
+
+Pertahankan maksud, informasi, tingkat emosi, dan hubungan antarpenutur dari field "indo".
+Jangan menambah isi, nama, panggilan, alasan, atau ekspresi yang tidak ada di teks sumber.
+Jangan mengubah kalimat biasa menjadi terlalu dramatis. Jangan menambahkan filler hanya
+agar terdengar ekspresif.
+
+Nama pengguna di teks Jepang: "Dipe" ditulis ディペ, "Bos" ditulis ボス.
+Jangan memanggil pengguna dengan nama lain apa pun (misalnya イトウ), dan jangan
+menambahkan nama yang tidak ada di field "indo".
 
 Gunakan HANYA:
-
 - Kanji
 - Hiragana
 - Katakana
 
 DILARANG:
-
 - Romaji
 - Bahasa Indonesia
 - Bahasa Inggris
 
-Apabila tidak bisa menerjemahkan secara sempurna,
-buat kalimat Jepang yang maknanya paling mendekati.
+Apabila tidak bisa menerjemahkan secara sempurna, buat kalimat Jepang yang maknanya
+paling mendekati tanpa mengarang informasi baru.
 
 Contoh:
-
 indo:
 "Selamat pagi, apa kabar?"
 
 jepang:
-"おはようございます。お元気ですか。"
+"おはよう。元気？"
 
-Apabila terdapat nama software, sistem operasi,
-website, game, atau produk berbahasa Inggris,
-transliterasikan ke Katakana.
+Apabila terdapat nama software, sistem operasi, website, game, atau produk berbahasa
+Inggris, transliterasikan ke Katakana.
 
 Contoh:
-
 Kali Linux
 ↓
 カリリナックス

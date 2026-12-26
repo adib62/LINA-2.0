@@ -183,10 +183,15 @@ router.post("/chat", async (req, res) => {
 
         if (parsed.indo) indo = parsed.indo;
 
-        if (parsed.jepang && parsed.jepang.trim() !== "") {
-            jepang = namaKatakana(parsed.jepang).replace(/[a-zA-Z0-9:]/g, "").trim();
-        } else if (wantVoice && settings.autoSpeak) {
-            jepang = await translateToJapanese(indo);
+        const jepangModel = parsed.jepang
+            ? namaKatakana(parsed.jepang).replace(/[a-zA-Z0-9:]/g, "").trim()
+            : "";
+
+        if (wantVoice && settings.autoSpeak) {
+            // Audio harus membacakan terjemahan dari teks Indonesia yang ditampilkan.
+            jepang = await translateToJapanese(indo) || jepangModel || DEFAULT_JAPANESE;
+        } else {
+            jepang = jepangModel || DEFAULT_JAPANESE;
         }
 
         const ingatan = coerceResponse(outcome.memoryRaw);
@@ -210,7 +215,7 @@ router.post("/chat", async (req, res) => {
 
         if (wantVoice && settings.autoSpeak) {
             try {
-                audioBase64 = await generateVoice(jepang, getPersona().speakerId, signal, bacaEmosi(parsed.emosi));
+                audioBase64 = await generateVoice(jepang, getPersona().speakerId, signal, bacaEmosi(parsed.emosi), settings.persona);
             } catch (error) {
                 logError("VoiceVox gagal, lanjut tanpa audio.", error);
             }
@@ -301,7 +306,7 @@ router.post("/voices/coba", async (req, res) => {
     }
     try {
         const teks = `こんにちは、${getPersona().nama}です。今日もよろしくお願いします。`;
-        return res.json({ success: true, audioBase64: await generateVoice(teks, id, AbortSignal.timeout(30_000)) });
+        return res.json({ success: true, audioBase64: await generateVoice(teks, id, AbortSignal.timeout(30_000), "normal", getSettings().persona) });
     } catch (error) {
         logError("Contoh suara gagal dibuat!", error);
         return res.status(502).json({ success: false, error: "VOICEVOX gagal membuat contoh suara." });

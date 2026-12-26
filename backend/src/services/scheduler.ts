@@ -130,6 +130,7 @@ ke pengguna TANPA diminta lebih dulu:`
     const settings = getSettings();
     const persona = getPersona();
     const personality = pakaiNama(readPrompt("personality"));
+    const character = readPrompt(settings.persona === "lina" ? "persona-lina" : "persona-kaito");
     const japanese = readPrompt("japanes");
 
     const daftar = candidates.map(c => `- ${c.context}`).join("\n");
@@ -140,6 +141,7 @@ ${japanese}
 
 ${persona.identitas}
 ${konteksDiri(settings.persona)}
+${character}
 ${persona.gayaJepang}
 ${PROMPT_EMOSI}
 
@@ -192,7 +194,7 @@ async function pushNotification(candidates: Candidate[], arahan?: string): Promi
 
     if (settings.autoSpeak) {
         try {
-            audioBase64 = await generateVoice(jepang, getPersona().speakerId, new AbortController().signal, emosi);
+            audioBase64 = await generateVoice(jepang, getPersona().speakerId, new AbortController().signal, emosi, settings.persona);
         } catch (error) {
             logError("Scheduler: VoiceVox gagal, notifikasi dikirim tanpa audio.", error);
         }

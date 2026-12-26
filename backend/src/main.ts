@@ -133,10 +133,16 @@ app.post('/api/tanya', async (req, res) => {
             if (parseData.indo) teksIndo = parseData.indo;
             emosi = bacaEmosi(parseData.emosi);
 
-            if (parseData.jepang && parseData.jepang.trim() !== "") {
-                teksJepang = namaKatakana(parseData.jepang).replace(/[a-zA-Z0-9:]/g, "").trim();
+            const jepangModel = parseData.jepang
+                ? namaKatakana(parseData.jepang).replace(/[a-zA-Z0-9:]/g, "").trim()
+                : "";
+
+            // Teks suara harus menerjemahkan jawaban Indonesia yang benar-benar ditampilkan.
+            // Field "jepang" dari LLM tetap jadi fallback jika layanan penerjemah gagal.
+            if (settings.autoSpeak) {
+                teksJepang = await translateToJapanese(teksIndo) || jepangModel || DEFAULT_JAPANESE;
             } else {
-                teksJepang = await translateToJapanese(teksIndo);
+                teksJepang = jepangModel || DEFAULT_JAPANESE;
             }
 
             // Nyimpen ingatan (plus embedding-nya) gak perlu ditunggu sebelum ngomong.
@@ -162,7 +168,7 @@ app.post('/api/tanya', async (req, res) => {
         if (potongan.length > 0) {
             // VOICEVOX mati: jawabannya tetap sampai, cuma tanpa suara.
             try {
-                audioBase64 = await generateVoice(potongan[0], speakerId, signal, emosi);
+                audioBase64 = await generateVoice(potongan[0], speakerId, signal, emosi, settings.persona);
             } catch (error) {
                 if (!signal.aborted) logError("VoiceVox gagal, jawaban dikirim tanpa suara.", error);
                 potongan.length = 0;
@@ -181,7 +187,7 @@ app.post('/api/tanya', async (req, res) => {
         // Pesan baru atau "stop" membatalkan signal ini, jadi sisa kalimat ikut berhenti.
         for (const kalimat of potongan.slice(1)) {
             try {
-                const audio = await generateVoice(kalimat, speakerId, signal, emosi);
+                const audio = await generateVoice(kalimat, speakerId, signal, emosi, settings.persona);
                 if (signal.aborted) return;
                 broadcast({ status: "SPEAKING_MORE", audioBase64: audio });
             } catch (error) {
