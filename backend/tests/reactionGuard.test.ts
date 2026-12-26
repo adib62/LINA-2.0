@@ -34,6 +34,15 @@ test("sapaan nama lain setelah salam dikenali", () => {
     assert.match(result, /PEMICU SALAH NAMA BARU/);
 });
 
+test("sapaan pembuka bukan dianggap nama asisten", () => {
+    const pagi = buildReactionInstruction(history("Pagi, aku mau cerita."), "lina");
+    const hai = buildReactionInstruction(history("Hai, LINA. Aku mau cerita."), "lina");
+    assert.ok(pagi);
+    assert.match(pagi, /PROTES SEBELUMNYA SUDAH SELESAI/);
+    assert.ok(hai);
+    assert.match(hai, /PROTES SEBELUMNYA SUDAH SELESAI/);
+});
+
 test("perbandingan dengan KAITO bukan salah panggil", () => {
     const result = buildReactionInstruction(history("Kaito lebih santai kalau ngobrol."), "lina");
     assert.ok(result);
