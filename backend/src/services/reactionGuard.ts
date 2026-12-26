@@ -5,6 +5,7 @@ type PersonaId = "lina" | "kaito";
 const SAPAAN_UMUM = new Set([
     "aku", "saya", "gw", "gue", "kamu", "lu", "lo", "bro", "sis", "bos", "boss",
     "kak", "bang", "min", "sayang", "beb", "dear", "guys", "oi", "woi",
+    "pagi", "siang", "sore", "malam", "selamat",
     "eh", "oh", "iya", "ya", "nah", "jadi", "terus", "btw", "hmm", "hahaha",
     "hehe", "wkwk", "kok", "loh", "lah", "duh", "aduh", "waduh", "tolong",
     "coba", "bisa", "boleh", "mau", "aku", "5"
@@ -35,7 +36,10 @@ function sudahMengoreksiNama(content: string): boolean {
  * "Kaito lebih santai" atau cerita tentang KAITO tidak memicu reaksi.
  */
 function menyapaDenganNamaLain(pesan: string): boolean {
-    const bersih = pesan.trim().replace(/^(?:hai|halo|hei|hey|oi|woi)\s+/i, "");
+    const bersih = pesan.trim().replace(
+        /^(?:(?:hai|halo|hei|hey|oi|woi)\s*[,!]*\s*|selamat\s+(?:pagi|siang|sore|malam)\s*[,!]*\s*|(?:pagi|siang|sore|malam)\s*[,!]*\s*)/i,
+        ""
+    );
     const cocok = bersih.match(
         /^([\p{L}][\p{L}'-]{1,23})(?=\s*(?:[,!:?]|$)|\s+(?:kamu|lu|lo|lagi|apa kabar|apa|boleh|bisa|udah|sudah|denger|dengar|lihat|tolong)\b)/iu
     );
