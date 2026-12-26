@@ -103,3 +103,18 @@ Thumbs.db
 
 # Versi lama, cuma disimpan buat jaga-jaga
 _arsip/
+
+# ==========================================================
+# Local Obsidian workspace
+# ==========================================================
+obsidian-prompts/.obsidian/workspace.json
+
+# ==========================================================
+# Protect environment files in every directory
+# ==========================================================
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example

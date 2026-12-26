@@ -163,6 +163,7 @@ dikonsolidasi jadi satu tool dengan parameter `aksi`, biar daftar tool yang diki
 | `browser.manage` | `buka_app`, `tutup_app`, `buka_url`, `cari`, `youtube` | Buka/tutup aplikasi desktop, buka URL, cari di browser, putar YouTube |
 | `calendar.manage` | `buat`, `list`, `hapus` | Kelola jadwal/kalender |
 | `reminder.manage` | `buat`, `list`, `hapus` | Kelola reminder |
+| `tugas.manage` | `buat`, `list`, `selesai`, `ubah`, `hapus` | Tugas kuliah + pengingat H-3, H-1 (jam 9 pagi) dan 3 jam sebelum deadline |
 | `document.manage` | `docx`, `pptx`, `pdf`, `baca_pdf`, `convert` | Bikin/baca/convert dokumen |
 | `web.search` | — | Pengetahuan umum dari Wikipedia; cuaca dari Open-Meteo; berita/harga terkini dari Tavily (butuh `TAVILY_API_KEY`) |
 | `ui.mode` | — | Ganti mode UI (chat/voice/agent) lewat kalimat bebas |
@@ -539,4 +540,4 @@ Last Update
 
 ```
 12 September 2026
-```
+```# LINA-2.0

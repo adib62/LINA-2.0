@@ -9,6 +9,7 @@ import { alasanTolak } from "../src/services/penjagaTool";
 import { bacaDesktop, cocokkan } from "../src/services/aplikasi";
 import { bacaJson, tulisJson } from "../src/utils/simpanJson";
 import { mintaKamera } from "../src/vision/webcam";
+import { keluarKamera } from "../src/vision/kamera";
 
 test("cuma alamat web yang boleh dibuka", () => {
     assert.equal(rapikanUrl("github.com"), "https://github.com/");
@@ -40,6 +41,13 @@ test("kamera cuma nyala kalau diminta", () => {
     assert.ok(mintaKamera("coba liat ini"));
     assert.ok(!mintaKamera("jangan liat ini"));
     assert.ok(!mintaKamera("gw lagi liat film"));
+});
+
+test("mode kamera keluar cuma kalau pengguna bilang udahan", () => {
+    for (const p of ["out", "Out.", "lina out", "kaito, udahan", "oke keluar", "tutup kameranya", "kameranya matiin aja ya bro", "udah cukup"])
+        assert.ok(keluarKamera(p), p);
+    for (const p of ["ini apa?", "cukup bagus gak sih menurut lu barang ini", "ini keluaran tahun berapa?", "warnanya apa", "liat yang ini"])
+        assert.ok(!keluarKamera(p), p);
 });
 
 test("aplikasi dicocokkan dari menu, bukan perintah bebas", () => {

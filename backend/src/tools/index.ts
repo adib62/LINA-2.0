@@ -3,6 +3,7 @@ import { registerCalendarTools } from "./calender";
 import { registerOfficeTools } from "./office";
 import { registerReminderTools } from "./remainder";
 import { registerSystemTools } from "./system";
+import { registerTugasTools } from "./tugas";
 import { registerWebTools } from "./web";
 import { registerUiTools } from "./ui";
 import { registerVisionTools } from "./vision";
@@ -15,6 +16,7 @@ export function registerTools(): Tool[] {
     registerOfficeTools();
     registerReminderTools();
     registerSystemTools();
+    registerTugasTools();
     registerWebTools();
     registerUiTools();
     registerVisionTools();

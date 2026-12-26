@@ -44,6 +44,9 @@ import { catatMood } from "../services/mood";
 import { orangStore } from "../services/orang";
 import { sttCloudSiap, transkripCloud } from "../services/sttCloud";
 import { panggilVision } from "../vision/client";
+import { kameraAktif, matikanKamera } from "../vision/kamera";
+import { VISION_SERVICE_URL } from "../config/env";
+import { Readable } from "stream";
 
 const router = Router();
 
@@ -325,6 +328,43 @@ router.post("/stt", express.raw({ type: "application/octet-stream", limit: "2mb"
     } catch (error) {
         logError("Gagal mengubah suara jadi teks!", error);
         return res.status(502).json({ success: false, error: "Vision-service belum siap, jadi mic belum bisa dipakai." });
+    }
+});
+
+/* ============================ MODE KAMERA ============================ */
+
+router.get("/kamera", async (_req, res) => {
+    res.json({ success: true, aktif: await kameraAktif() });
+});
+
+router.post("/kamera/mati", async (_req, res) => {
+    await matikanKamera();
+    res.json({ success: true, aktif: false });
+});
+
+/**
+ * Gambar langsung dari mode kamera buat ditampilin di UI. Cuma buat halaman LINA sendiri:
+ * <img> dari situs lain gak bawa header Origin, jadi dicek lewat Sec-Fetch-Site.
+ * Kamera gak dinyalain di sini; kalau mode kamera mati, jawabannya 409.
+ */
+router.get("/kamera/stream", async (req, res) => {
+    const situs = req.headers["sec-fetch-site"];
+    if (situs && situs !== "same-origin" && situs !== "none") {
+        return res.status(403).end();
+    }
+    const putus = new AbortController();
+    req.on("close", () => putus.abort());
+    try {
+        const r = await fetch(`${VISION_SERVICE_URL}/stream`, { headers: { "X-LINA": "1" }, signal: putus.signal });
+        if (!r.ok || !r.body) return res.status(409).end();
+        res.setHeader("Content-Type", r.headers.get("content-type") ?? "multipart/x-mixed-replace; boundary=frame");
+        res.setHeader("Cache-Control", "no-store");
+        const arus = Readable.fromWeb(r.body as import("stream/web").ReadableStream);
+        arus.on("error", () => res.end());
+        arus.pipe(res);
+    } catch {
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
     }
 });
 

@@ -21,6 +21,34 @@ button { cursor: pointer; }
 /* ============ KERANGKA ============ */
 .view { position: absolute; inset: 0; display: none; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
 .view.active { display: flex; }
+/* Mode kamera: UI pudar dulu, baru kamera muncul. Pas keluar, kebalikannya. */
+.view { transition: opacity .45s ease .4s; }
+body.kamera .view { opacity: 0; pointer-events: none; transition-delay: 0s; }
+#pilotPill { position: fixed; top: 12px; left: 50%; transform: translate(-50%, -8px); z-index: 60; display: flex; align-items: center; gap: 8px;
+  max-width: min(560px, 90vw); padding: 6px 14px; border-radius: 999px; background: rgba(30,31,34,.92); border: 1px solid var(--line);
+  font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; }
+#pilotPill.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#pilotPill b { color: var(--accent); font-weight: 600; }
+#pilotPill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+#pilotPill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+#pilotPill.jalan .dot { background: var(--accent); animation: pilotKedip 1s infinite; }
+@keyframes pilotKedip { 50% { opacity: .3; } }
+#kameraView { position: fixed; inset: 0; z-index: 50; background: #000; opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility 0s linear .45s; }
+#kameraView.on { opacity: 1; visibility: visible; transition: opacity .45s ease .4s, visibility 0s; }
+/* Dicerminin kayak video call, biar gerakan tangan gak kebalik. Yang dikirim ke LINA tetap asli. */
+#kameraFeed { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+#kameraOrb { position: absolute; right: 28px; bottom: 28px; width: 160px; height: 160px; border: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 8px 40px rgba(0,0,0,.6); opacity: 0; transform: scale(.6); transition: opacity .45s ease, transform .45s ease; }
+#kameraView.on #kameraOrb.ready { opacity: 1; transform: none; transition-delay: .65s; }
+#kameraTeks { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); max-width: min(720px, calc(100vw - 420px)); text-align: center;
+  background: rgba(30,31,34,.78); border-radius: 12px; padding: 8px 16px; }
+#kameraTeks:empty { display: none; }
+#kameraKeluar { position: absolute; top: 20px; right: 20px; }
+#kameraInfo { position: absolute; top: 24px; left: 24px; color: var(--muted); font-size: 15px; }
+@media (max-width: 700px) {
+  #kameraOrb { width: 110px; height: 110px; right: 16px; bottom: 16px; }
+  #kameraTeks { max-width: calc(100vw - 32px); bottom: 140px; }
+}
 .top-bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .top-title { font-size: 18px; font-weight: 650; }
 .conn { display: flex; align-items: center; gap: 6px; margin: 0 auto 0 12px; font-size: 14px; color: var(--muted); }
@@ -644,6 +672,18 @@ button:disabled { opacity: .55; cursor: default; }
 
 <dialog id="askBox"><form method="dialog"><label id="askLabel" for="askInput"></label><input id="askInput" autocomplete="off"><div><button type="button" onclick="askBox.close()">Batal</button><button value="ok" class="ok">Simpan</button></div></form></dialog>
 
+<!-- ==================== MODE PILOT ==================== -->
+<div id="pilotPill" role="status" aria-live="polite"><div class="dot"></div><b>Pilot</b><span id="pilotTeks">Siap</span></div>
+
+<!-- ==================== MODE KAMERA ==================== -->
+<div id="kameraView" aria-hidden="true">
+  <img id="kameraFeed" alt="Kamera">
+  <div id="kameraInfo">Kamera nyala. Bilang "out" buat balik.</div>
+  <button class="learn-btn" id="kameraKeluar" onclick="keluarKamera()">Keluar</button>
+  <div id="kameraTeks"></div>
+  <iframe id="kameraOrb" title="Orb" tabindex="-1" aria-hidden="true"></iframe>
+</div>
+
 <script src="mic-lokal.js"></script>
 <script>
 /* =====================================================================
@@ -741,7 +781,11 @@ function setConn(online) {
 function connectWS() {
   try { ws = new WebSocket(WS_URL); } catch { return scheduleReconnect(); }
 
-  ws.onopen = () => { setConn(true); clearTimeout(wsRetry); };
+  ws.onopen = () => {
+    setConn(true); clearTimeout(wsRetry);
+    // Habis reload/putus: samain tampilan sama keadaan kameranya.
+    api('/api/kamera').then(d => setKamera(!!d.aktif)).catch(() => {});
+  };
   ws.onclose = () => { setConn(false); scheduleReconnect(); };
   ws.onerror = () => {};
 
@@ -750,6 +794,8 @@ function connectWS() {
     try { data = JSON.parse(ev.data); } catch { return; }
 
     if (data.status === 'MODE_SWITCH' && data.mode) return switchMode(data.mode, true);
+    if (data.status === 'KAMERA') return setKamera(!!data.aktif);
+    if (data.status === 'PILOT') return setPilot(data);
 
     if (data.status === 'SETTINGS_UPDATE' && data.settings) {
       settings = data.settings;
@@ -1049,6 +1095,11 @@ addEventListener('keydown', e => {
 
 addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data.human) return;
+  if (e.source === kameraOrb.contentWindow) {
+    kameraOrb.classList.toggle('ready', e.data.human === 'ready');
+    kameraOrbLast = '';
+    return;
+  }
   if (e.source === orb.contentWindow) {
     orb.classList.toggle('ready', e.data.human === 'ready');
     orbLast = '';
@@ -1065,7 +1116,7 @@ addEventListener('message', e => {
 function updateHuman() {
   if (!human.classList.contains('ready')) return;
   const state = linaSpeaking ? 'speaking' : voiceBusy ? 'thinking' : micOn ? 'listening' : 'idle';
-  const active = currentMode === 'voice';
+  const active = currentMode === 'voice' && !kameraOn;
   // Rata-rata spektrum suara biasanya kecil, jadi dinaikkan biar geraknya kelihatan.
   const level = linaSpeaking && audioCtx && audioCtx.state === 'running' ? Math.min(1, voiceAmp * 3) : null;
   const key = `${state}|${active}|${level === null ? '' : level.toFixed(2)}`;
@@ -1746,6 +1797,7 @@ async function sendMessage() {
 
     row.querySelector('#thinkBox').outerHTML = html;
     msgs.scrollTop = msgs.scrollHeight;
+    if (kameraOn) document.getElementById('kameraTeks').textContent = plain(data.indo);
 
     loadThreads();
 
@@ -2364,6 +2416,72 @@ async function pollSystem() {
 pollSystem();
 
 /* =====================================================================
+   MODE KAMERA — "coba liat ini" sampai "out"
+   ===================================================================== */
+const kameraView = document.getElementById('kameraView');
+const kameraFeed = document.getElementById('kameraFeed');
+const kameraOrb = document.getElementById('kameraOrb');
+let kameraOn = false, kameraOrbLast = '', kameraCoba = 0, kameraTutup = null;
+
+function setKamera(on) {
+  if (on === kameraOn) return;
+  kameraOn = on;
+  clearTimeout(kameraTutup);
+  document.body.classList.toggle('kamera', on);
+  kameraView.classList.toggle('on', on);
+  kameraView.setAttribute('aria-hidden', on ? 'false' : 'true');
+  if (on) {
+    if (!kameraOrb.hasAttribute('src')) kameraOrb.src = 'orb/index.html';
+    document.getElementById('kameraTeks').textContent = '';
+    kameraCoba = 0;
+    sambungKamera();
+  } else {
+    // Gambarnya diputus sesudah pudar, biar gak kedip hitam.
+    kameraTutup = setTimeout(() => { if (!kameraOn) kameraFeed.removeAttribute('src'); }, 500);
+  }
+  kameraOrbLast = '';
+}
+
+function sambungKamera() {
+  if (kameraOn) kameraFeed.src = `${API}/api/kamera/stream?t=${Date.now()}`;
+}
+// Stream putus (vision-service restart, dsb.): coba sambung lagi beberapa kali.
+kameraFeed.addEventListener('error', () => {
+  if (kameraOn && kameraFeed.hasAttribute('src') && kameraCoba++ < 5) setTimeout(sambungKamera, 800);
+});
+kameraFeed.addEventListener('load', () => { kameraCoba = 0; });
+
+/* Mode pilot: penanda kecil di atas, nunjukin langkah yang lagi dijalanin. */
+function setPilot(d) {
+  const pill = document.getElementById('pilotPill');
+  pill.classList.toggle('on', !!d.aktif);
+  pill.classList.toggle('jalan', !!d.jalan);
+  document.getElementById('pilotTeks').textContent =
+    d.teks || (d.jalan ? 'Lagi jalan...' : 'Siap. Gerakin mouse buat berhenti, bilang "pilot off" buat keluar.');
+  if (d.teks) document.getElementById('voiceLog').textContent = `Pilot: ${d.teks}`;
+}
+
+async function keluarKamera() {
+  setKamera(false);
+  try { await api('/api/kamera/mati', { method: 'POST' }); } catch (e) { toast('Gagal matiin kamera: ' + e.message, true); }
+}
+
+/* Teks jawaban ikut ditampilin di atas kamera, karena UI biasanya lagi disembunyiin. */
+new MutationObserver(() => {
+  if (kameraOn) document.getElementById('kameraTeks').textContent = document.getElementById('speechText').textContent;
+}).observe(document.getElementById('speechText'), { childList: true, characterData: true, subtree: true });
+
+function updateKameraOrb() {
+  if (!kameraOrb.classList.contains('ready')) return;
+  const state = linaSpeaking ? 'speaking' : voiceBusy ? 'thinking' : micOn ? 'listening' : 'idle';
+  const level = linaSpeaking && audioCtx && audioCtx.state === 'running' ? Math.min(1, voiceAmp * 3) : null;
+  const key = `${state}|${kameraOn}|${level === null ? '' : level.toFixed(2)}`;
+  if (key === kameraOrbLast) return;
+  kameraOrbLast = key;
+  kameraOrb.contentWindow.postMessage({ state, active: kameraOn, level }, location.origin);
+}
+
+/* =====================================================================
    RENDER LOOP
    ===================================================================== */
 function loop() {
@@ -2371,6 +2489,7 @@ function loop() {
   at += 0.016;
   updateHuman();
   updateOrb();
+  updateKameraOrb();
   if (currentMode === 'voice' && human.classList.contains('off')) drawCore(t);
   if (currentMode === 'agent') drawAgent(at);
   requestAnimationFrame(loop);

@@ -3,6 +3,12 @@
  * Suara direkam di sini, dipotong per kalimat, lalu ditulis jadi teks oleh Whisper di
  * vision-service. Semuanya di laptop ini. Bentuknya sengaja sama: start/abort + onresult dkk.
  */
+// Seberapa keras suara baru dianggap ngomong. Naikin kalau bisikan masih kebaca,
+// turunin kalau omongan biasa malah gak ketangkep.
+const MIC_AMBANG = 0.02;      // RMS minimum (0..1)
+const MIC_KALI_BISING = 4;    // harus sekian kali lebih keras dari bising ruangan
+const MIC_MULAI = 2;          // berapa blok (~0,13 dtk) berturut-turut sebelum mulai merekam
+
 class MicLokal {
   constructor() {
     this.sesi = null;
@@ -14,7 +20,8 @@ class MicLokal {
     const sesi = this.sesi = { mati: false };
     try {
       sesi.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+        // AGC sengaja mati: dia ngegedein bisikan sampai sekeras omongan biasa.
       });
     } catch (e) {
       if (this.sesi === sesi) this.sesi = null;
@@ -28,7 +35,7 @@ class MicLokal {
     sesi.ctx.createMediaStreamSource(sesi.stream).connect(node);
     node.connect(sesi.ctx.destination);   // keluarannya hening, tapi tanpa ini node-nya gak jalan
 
-    let potongan = [], awal = [], bicara = 0, hening = 0, bising = 0.005;
+    let potongan = [], awal = [], bicara = 0, hening = 0, bising = 0.005, mulai = 0;
     let gema = 0, keras = 0, sejakBicara = 0;
     const detik = 2048 / 16000;
 
@@ -36,7 +43,7 @@ class MicLokal {
       if (sesi.mati) return;
       const data = new Float32Array(e.inputBuffer.getChannelData(0));
       const rms = Math.sqrt(data.reduce((a, x) => a + x * x, 0) / data.length);
-      const adaSuara = rms > Math.max(0.01, bising * 3);
+      const adaSuara = rms > Math.max(MIC_AMBANG, bising * MIC_KALI_BISING);
 
       // Asisten lagi ngomong: suaranya bisa bocor ke mic. Baru dianggap dipotong kalau jauh lebih
       // keras dari bocorannya selama ~0,4 detik; setengah detik pertama dipakai buat ngukur bocoran.
@@ -53,12 +60,15 @@ class MicLokal {
       }
 
       if (!potongan.length) {
+        awal = [...awal, data].slice(-(3 + MIC_MULAI));   // biar suku kata pertama gak kepotong
         if (!adaSuara) {
           bising = bising * 0.95 + rms * 0.05;
-          awal = [...awal, data].slice(-3);   // biar suku kata pertama gak kepotong
+          mulai = 0;
           return;
         }
-        potongan = [...awal, data]; awal = []; bicara = detik; hening = 0;
+        // Satu blok keras doang (ketukan, bisikan, napas) belum dihitung ngomong.
+        if (++mulai < MIC_MULAI) return;
+        potongan = awal; awal = []; bicara = mulai * detik; hening = 0; mulai = 0;
         this.kirim('…', false);
         return;
       }
@@ -67,7 +77,7 @@ class MicLokal {
       if (adaSuara) { bicara += detik; hening = 0; } else hening += detik;
 
       if (hening >= 0.8 || potongan.length * detik >= 25) {
-        const rekaman = potongan, cukup = bicara >= 0.3;
+        const rekaman = potongan, cukup = bicara >= 0.4;
         potongan = [];
         if (cukup) this.tulis(rekaman, sesi);
       }

@@ -13,9 +13,14 @@ if os.path.exists(_backend_env):
 # Biasanya index 0. Kalau salah device (misal ada kamera IR/virtual), ganti CAMERA_INDEX
 # di .env. Cek device yang ada: `v4l2-ctl --list-devices` atau `ls /dev/video*`.
 CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", 0))
+# Pilih kamera dari namanya (sebagian aja cukup, misal "C270"). Kosong: webcam USB didahulukan
+# otomatis, kamera bawaan laptop cuma cadangan.
+CAMERA_NAME = os.getenv("CAMERA_NAME", "").strip()
 FRAME_WIDTH = int(os.getenv("FRAME_WIDTH", 1280))   # C720 native 1280x720
 FRAME_HEIGHT = int(os.getenv("FRAME_HEIGHT", 720))
 FPS = int(os.getenv("FPS", 30))
+# Lama kamera nyala sebelum ambil gambar ("coba liat ini"): kasih waktu buat nyodorin barangnya.
+CAMERA_WARMUP_SECONDS = float(os.getenv("CAMERA_WARMUP_SECONDS", 2.5))
 
 # ======================= MIC APLIKASI DESKTOP =======================
 # Whisper lokal. "base" lebih cepat tapi lebih sering salah dengar.

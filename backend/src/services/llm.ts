@@ -41,6 +41,18 @@ function isGptOss(model: string): boolean {
 }
 
 const RATE_LIMIT_MAX_WAIT_MS = 15_000;
+
+/**
+ * Server NVIDIA kadang macet (antre): biasanya jawab 2-3 detik, sesekali gantung sampai timeout.
+ * Daripada nunggu 45 detik lalu error, batasi percobaan pertama segini, lalu langsung minta ke
+ * model cadangan. Cuma buat panggilan yang gak nentuin timeout sendiri dan gak bawa gambar.
+ */
+const COBA_PERTAMA_MS = Number(process.env.LLM_COBA_PERTAMA_MS) || 20_000;
+const MODEL_CADANGAN = process.env.LLM_MODEL_CADANGAN || "nvidia/nemotron-3.5-lightning-30b-a3b";
+
+class Kelamaan extends Error {}
+/** 5xx / koneksi putus dari NVIDIA: gangguan di server mereka, biasanya lewat dalam hitungan detik. */
+class GangguanServer extends Error {}
 const RATE_LIMIT_MAX_RETRIES = 1;
 
 function tidur(ms: number, signal: AbortSignal): Promise<void> {
@@ -128,7 +140,7 @@ function normalizeAxiosError(error: unknown, model: string, timeoutMs = GROQ_TIM
         if (ax.code === "ERR_CANCELED") return ax;
 
         if (ax.code === "ECONNABORTED" || ax.message?.includes("timeout")) {
-            return new Error(
+            return new Kelamaan(
                 `Model "${model}" kelamaan mikir (>${timeoutMs / 1000}s). Coba lagi atau pilih model yang lebih cepat.`
             );
         }
@@ -151,7 +163,8 @@ function normalizeAxiosError(error: unknown, model: string, timeoutMs = GROQ_TIM
             || (ax.response?.data as { error?: { message?: string } })?.error?.message
             || ax.message;
 
-        return new Error(`NVIDIA error${status ? ` ${status}` : ""}: ${detail}`);
+        const pesan = `NVIDIA error${status ? ` ${status}` : ""}: ${detail}`;
+        return !status || status >= 500 ? new GangguanServer(pesan) : new Error(pesan);
     }
 
     return error instanceof Error ? error : new Error(String(error));
@@ -185,7 +198,7 @@ async function groqComplete(params: CompletionParams, signal: AbortSignal): Prom
         if (signal.aborted) throw error;
 
         if (timeoutSignal.aborted) {
-            throw new Error(
+            throw new Kelamaan(
                 `Model "${params.model}" kelamaan mikir (>${(params.timeoutMs ?? GROQ_TIMEOUT_MS) / 1000}s). Coba lagi atau pilih model yang lebih cepat.`
             );
         }
@@ -239,10 +252,34 @@ export async function askLLM(
         timeoutMs: options.timeoutMs
     };
 
+    const adaGambar = messages.some(m => typeof m.content !== "string");
+    // Jawaban panjang (effort high/tulisan) memang bisa lama, jadi itu tetap nunggu penuh.
+    const bolehCadangan = options.timeoutMs === undefined && !adaGambar && provider === "nvidia" && params.maxTokens <= 2048;
+    if (bolehCadangan) params.timeoutMs = COBA_PERTAMA_MS;
+
+    let gangguan = 0;
     for (let attempt = 0; ; attempt++) {
         try {
             return await complete(provider, params, signal);
         } catch (error) {
+            // Server NVIDIA lagi gangguan (mis. 503 "content safety screening is temporarily
+            // unavailable"): tunggu sebentar, coba lagi, lalu pindah ke model cadangan.
+            if (error instanceof GangguanServer && !signal.aborted && gangguan < 2) {
+                gangguan++;
+                console.warn(`⚠️ ${error.message} — coba lagi (${gangguan}/2)`);
+                await tidur(1_500 * gangguan, signal);
+                if (gangguan === 2 && model !== MODEL_CADANGAN && provider === "nvidia") {
+                    return await complete("nvidia", { ...params, model: MODEL_CADANGAN }, signal);
+                }
+                continue;
+            }
+
+            if (error instanceof Kelamaan && bolehCadangan && !signal.aborted) {
+                const cadangan = model === MODEL_CADANGAN ? model : MODEL_CADANGAN;
+                console.warn(`⏱️ ${model} gak jawab dalam ${COBA_PERTAMA_MS / 1000}s, coba lagi pakai ${cadangan}`);
+                return await complete(providerOf(cadangan), { ...params, model: cadangan, timeoutMs: COBA_PERTAMA_MS }, signal);
+            }
+
             const kenaLimit = error instanceof RateLimited;
 
             if (!kenaLimit || attempt >= RATE_LIMIT_MAX_RETRIES || signal.aborted) {

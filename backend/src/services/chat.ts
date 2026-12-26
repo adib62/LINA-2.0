@@ -9,8 +9,12 @@ import { tavilyAktif } from "./tavily";
 import { kotaDariQuery, TANYA_KOTA } from "../tools/web/search";
 import { ToolCall } from "../tools/toolCall";
 import { ToolResult } from "../tools/tool";
-import { alasanTolak } from "./penjagaTool";
+import { alasanTolak, kabarTugasKelar } from "./penjagaTool";
+import { listTugas, namaTugas, nyinggungTugas } from "./tugas";
 import { mintaKamera } from "../vision/webcam";
+import { kameraAktif, keluarKamera, matikanKamera, nyalakanKamera } from "../vision/kamera";
+import { lanjutSesudahChrome, tanganiPilot } from "../pilot/pilot";
+import { jawabProfil, mintaChrome } from "./profilChrome";
 import { getSettings } from "./settings";
 import { adaLampiran, pesanMurni } from "./riwayat";
 
@@ -65,6 +69,7 @@ const PENGINGAT_NGOBROL: ChatMessage = {
 /** Pesan yang kedengeran kayak nyuruh atau nanya fakta: baru di sini aturan tool diingetin. */
 const MINTA_SESUATU = new RegExp(
     "\\b(buka|bukain|bukakan|tutup|tutupin|cari|cariin|carikan|googling|ing[ae]tin|ingatkan|pengingat|reminder|" +
+    "ada tugas|tugas (?:apa|gw|gue|aku|ku)|tugasku|deadline\\w*|tenggat|dikumpul\\w*|kelar|selesai|" +
     "jadwal|agenda|putar|puterin|putarin|setel|stel|bikin|bikinin|buat|buatin|buatkan|liat|lihat|cek|kirim|catat|" +
     "hapus|batalin|batalkan|ganti|pindah|mode|matiin|matikan|nyalain|nyalakan|aktifin|aktifkan|nonaktifin|stop|berhenti|jeda|pause|skip|next|lanjutin|ganggu|sembunyiin|tampilin|youtube|google|wikipedia|cuaca|hujan|harga|berita|kurs|skor|" +
     "siapa|kapan|dimana|di mana|berapa|kenapa|mengapa|jelasin|jelaskan|artinya|apa itu|gimana cara|bagaimana)\\b",
@@ -230,9 +235,44 @@ async function jawabDenganTool(
     const pesanTerakhir = messages[messages.length - 1];
     const pesan = pesanTerakhir?.role === "user" ? pesanMurni(pesanTerakhir.content) : "";
     const lampiran = pesanTerakhir?.role === "user" && adaLampiran(pesanTerakhir.content);
-    const kamera = !lampiran && mintaKamera(pesan);
-    const ngobrol = !(lampiran || MINTA_SESUATU.test(pesan));
-    const pengingat = denganSapaan(ngobrol ? PENGINGAT_NGOBROL : PENGINGAT_TOOL);
+    // Mode pilot: "mode pilot, buka kalkulator..." dan pesan-pesan sesudahnya disetir di desktop.
+    if (!lampiran) {
+        // Lagi ditanya "Chrome-nya mau pakai akun yang mana?": ini jawabannya.
+        const profil = await jawabProfil(pesan);
+        if (profil) {
+            const teks = profil.lanjutPilot ? await lanjutSesudahChrome(profil.teks, profil.lanjutPilot, signal) : profil.teks;
+            return { raw: jawabanJson(teks), memoryRaw: "{}" };
+        }
+        const pilot = await tanganiPilot(pesan, signal);
+        if (pilot !== null) return { raw: jawabanJson(pilot), memoryRaw: "{}" };
+        const chrome = await mintaChrome(pesan);
+        if (chrome) return { raw: jawabanJson(chrome.teks), memoryRaw: "{}" };
+    }
+
+    // Mode kamera: selama nyala, tiap pesan dijawab sambil ngeliat, sampai pengguna bilang "out".
+    const kameraNyala = !lampiran && await kameraAktif();
+    const keluar = kameraNyala && keluarKamera(pesan);
+    if (keluar) await matikanKamera();
+    const kamera = !lampiran && !keluar && (kameraNyala || mintaKamera(pesan));
+    if (kamera && !kameraNyala && getSettings().webcam) await nyalakanKamera();
+    const tugasKelar = !lampiran && !keluar && kabarTugasKelar(pesan) && nyinggungTugas(pesan);
+    const ngobrol = keluar || !(lampiran || tugasKelar || MINTA_SESUATU.test(pesan));
+    let pengingat = denganSapaan(ngobrol ? PENGINGAT_NGOBROL : PENGINGAT_TOOL);
+    if (keluar) {
+        pengingat = {
+            role: "system",
+            content: `${pengingat.content} Kamera barusan dimatikan karena pengguna bilang udahan. ` +
+                "Jawab singkat aja (misalnya oke, kameranya udah dimatiin), tanpa toolCall."
+        };
+    }
+    if (tugasKelar) {
+        pengingat = {
+            role: "system",
+            content: `${pengingat.content} Tugas yang masih aktif: ${listTugas().map(namaTugas).join("; ")}. ` +
+                "Kalau pengguna mengabari salah satunya sudah selesai atau dikumpul, WAJIB panggil tugas.manage aksi \"selesai\" " +
+                "dengan nama dari daftar itu. Kalau maksudnya bukan itu, jawab biasa."
+        };
+    }
     // Obrolan santai lebih hidup (dan LINA/KAITO gak seragam) kalau jawabannya gak terlalu "aman".
     const opsiPertama: AskOptions = ngobrol ? { ...options, temperature: 0.8 } : options;
 

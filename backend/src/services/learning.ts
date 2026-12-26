@@ -313,7 +313,7 @@ async function riset(): Promise<string[]> {
         const sumber = artikel.filter((_, i) => nomor.includes(i + 1)).map(a => a.url);
 
         // Tanpa sumber yang jelas, atau isinya mirip perintah tool → buang.
-        const mencurigakan = /toolcall|\b(browser|system|reminder|calendar|document)\.\w+/i.test(ringkasan);
+        const mencurigakan = /toolcall|\b(browser|system|reminder|calendar|document|tugas)\.\w+/i.test(ringkasan);
 
         if (hasil.relevan === true && ringkasan && sumber.length > 0 && !mencurigakan) {
             knowledgeStore.add({ id: makeId("kn"), topik, ringkasan, sumber, at: Date.now() });

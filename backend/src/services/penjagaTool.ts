@@ -35,6 +35,16 @@ const DIMINTA: Record<string, RegExp> = {
     media: /\b(pause|jeda\w*|stop|berhenti\w*|henti\w*|matiin|matikan|lanjut\w*|terusin|resume|next|skip|ganti|berikutnya|sebelumnya|prev\w*|balik)\b/i
 };
 
+/** Deadline harus dari ucapan pengguna, bukan karangan model. */
+const SEBUT_WAKTU =
+    /\d|\b(hari\s+ini|besok\w*|bsk|lusa|nanti|ntar|malam|malem|mlm|pagi|siang|sore|senin|selasa|rabu|kamis|jum'?at|sabtu|minggu|ahad|seminggu|sebulan|bulan|lagi|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\b/i;
+const TUGAS_BELUM = /\b(belum|belom|blm|blom)\b/i;
+const TUGAS_KELAR = /\b(selesai\w*|kelar\w*|beres\w*|rampung|udah|udh|sudah|dah|done|dikumpul\w*|ngumpulin|kumpulin|submit)\b/i;
+const TUGAS_HAPUS = /\b(hapus\w*|apus\w*|batal\w*|(?:gak|ga|nggak|tidak)\s+jadi|buang|ilangin|hilangin|salah)\b/i;
+
+/** "tugas basdat udah gw kumpulin": kabar tugas beres, walau gak nyuruh apa-apa. */
+export const kabarTugasKelar = (pesan: string): boolean => TUGAS_KELAR.test(pesan) && !TUGAS_BELUM.test(pesan);
+
 /** Balasan pendek kayak "iya boleh" menyetujui tawaran asisten sebelumnya. */
 const SETUJU = /^\W*(?:iya+|ya+|yoi|boleh|ok\w*|gas\w*|lanjut|sip|mau|silakan|yuk|yaudah)(?:\W+\w+){0,2}\W*$/i;
 
@@ -65,6 +75,18 @@ export function alasanTolak(
             return !pola || pola.test(`${ucapan} ${pertanyaan}`) ? null
                 : "Pengguna TIDAK meminta membuka, menutup, atau memutar apa pun.";
         }
+
+        case "tugas.manage":
+            // "iya" menyetujui tawaran sebelumnya, jadi isinya gak bisa dicek dari pesan ini.
+            if (SETUJU.test(pesan)) return null;
+            if ((args.aksi === "buat" || args.aksi === "ubah") && !SEBUT_WAKTU.test(pesan)) {
+                return "Pengguna belum menyebut deadline. Kalau dia minta tugasnya dicatat, tanyakan kapan dikumpulnya; kalau cuma cerita, tanggapi saja.";
+            }
+            if (args.aksi === "selesai" && (TUGAS_BELUM.test(pesan) || !TUGAS_KELAR.test(pesan))) {
+                return "Pengguna TIDAK bilang tugasnya sudah selesai.";
+            }
+            if (args.aksi === "hapus" && !TUGAS_HAPUS.test(pesan)) return "Pengguna TIDAK meminta tugasnya dihapus.";
+            return null;
 
         case "web.search": {
             const semua = `${ucapan} ${pertanyaan}`;

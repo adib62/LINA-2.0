@@ -1,3 +1,4 @@
+import asyncio
 import cv2
 import time
 import shutil
@@ -10,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi import UploadFile, File
 from fastapi.responses import StreamingResponse
 
-from app.core.camera import capture_frame, open_camera
+from app.core.camera import capture_frame, kamera_aktif, matikan_kamera, nyalakan_kamera, sesi_kamera
 from app.core.frame import get_latest_frame
 from app.models.vision import AnalyzeResponse
 from app.services.vision_service import analyze_frame
@@ -95,40 +96,91 @@ def frame_jpg():
     )
     
     
-def generate_stream():
-    # Webcam nyala selama stream ditonton, mati begitu koneksinya putus.
-    with open_camera() as cap:
-        while cap is not None:
-
-            ok, frame = cap.read()
-
-            if not ok:
+async def siaran(request: Request, sesi):
+    """Kirim frame dari mode kamera ke layar. Kamera gak dinyalain di sini; cuma nonton yang udah nyala."""
+    with sesi.cond:
+        sesi.penonton += 1
+    try:
+        nomor = -1
+        while sesi.hidup():
+            if await request.is_disconnected():
                 break
-
-            success, buffer = cv2.imencode(".jpg", frame)
-
-            if not success:
-                continue
-
-            yield (
-                b"--frame\r\n"
-                b"Content-Type: image/jpeg\r\n\r\n"
-                + buffer.tobytes()
-                + b"\r\n"
-            )
-
-            time.sleep(0.03)
+            jpeg = sesi.jpeg
+            if jpeg and sesi.nomor != nomor:
+                nomor = sesi.nomor
+                yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
+            await asyncio.sleep(0.04)
+    finally:
+        with sesi.cond:
+            sesi.penonton -= 1
+        sesi.terakhir_ditonton = time.monotonic()
 
 
 @router.get("/stream")
-def stream():
-
+async def stream(request: Request):
+    sesi = sesi_kamera()
+    if sesi is None or not sesi.tetap:
+        return Response(status_code=409, content="Mode kamera lagi mati")
     return StreamingResponse(
-        generate_stream(),
+        siaran(request, sesi),
         media_type="multipart/x-mixed-replace; boundary=frame"
     )
-    
-    
+
+
+@router.post("/kamera/nyala")
+async def kamera_nyala():
+    ok = await run_in_threadpool(nyalakan_kamera)
+    if not ok:
+        await run_in_threadpool(matikan_kamera)
+    return {"success": ok, "aktif": ok, **({} if ok else {"error": "Webcam gak bisa dibuka."})}
+
+
+@router.post("/kamera/mati")
+async def kamera_mati():
+    await run_in_threadpool(matikan_kamera)
+    return {"success": True, "aktif": False}
+
+
+@router.post("/kamera/status")
+def kamera_status():
+    return {"success": True, "aktif": kamera_aktif()}
+
+
+@router.post("/pilot/ocr")
+async def pilot_ocr(request: Request):
+    """Tulisan di satu area layar plus letaknya, buat Pilot ngeklik jendela yang gak kebaca aksesibilitas."""
+    import mss
+    import numpy as np
+    from app.services.ocr_service import read_text
+
+    d = await request.json()
+    area = {k: int(d.get(k, 0)) for k in ("x", "y", "w", "h")}
+    if area["w"] < 10 or area["h"] < 10:
+        return {"success": False, "error": "Area kosong."}
+
+    def baca():
+        with mss.mss() as sct:
+            gambar = np.array(sct.grab({"left": area["x"], "top": area["y"], "width": area["w"], "height": area["h"]}))[:, :, :3]
+        # Diperkecil kalau lebar: di CPU 1920 px makan ~13 dtk, 60%-nya ~5 dtk dengan hasil yang sama.
+        skala = min(1.0, 1200 / gambar.shape[1])
+        if skala < 1.0:
+            gambar = cv2.resize(gambar, None, fx=skala, fy=skala, interpolation=cv2.INTER_AREA)
+        hasil = []
+        for kotak, teks, yakin in read_text(np.ascontiguousarray(gambar)):
+            if yakin < 0.3 or not str(teks).strip():
+                continue
+            xs = [p[0] / skala for p in kotak]
+            ys = [p[1] / skala for p in kotak]
+            hasil.append({
+                "teks": str(teks).strip(),
+                "x": area["x"] + int(min(xs)), "y": area["y"] + int(min(ys)),
+                "w": int(max(xs) - min(xs)), "h": int(max(ys) - min(ys)),
+            })
+        return hasil
+
+    return {"success": True, "tulisan": await run_in_threadpool(baca)}
+
+
 @router.post("/vision/analyze", response_model=AnalyzeResponse)
 def analyze():
     return analyze_frame()

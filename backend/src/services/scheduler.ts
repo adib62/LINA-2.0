@@ -7,13 +7,14 @@ import { bacaEmosi, Emosi, PROMPT_EMOSI } from "./emosi";
 import { adaKlien, broadcast } from "../websocket/websocket";
 import { generateVoice } from "./voicevox";
 import { parseGroqResponse } from "../utils/json";
-import { jarakWaktu } from "../utils/datetime";
+import { formatWaktu, jarakWaktu } from "../utils/datetime";
 import { logError, logInfo } from "../utils/logger";
 import { bacaJson, tulisJson } from "../utils/simpanJson";
 import { readPrompt } from "../prompts/buildPrompt";
 import { konteksDiri } from "./kepribadian";
 import { dueReminders, listReminders, markNotified as markReminderNotified, Reminder } from "./reminder";
 import { listEvents, upcomingEvents, markNotified as markEventNotified, CalendarEvent } from "./calendar";
+import { listTugas, namaTugas, tandaiDiingatkan, Tugas, tugasPerluDiingatkan } from "./tugas";
 import { ambilCuaca, susunJawabanCuaca } from "./cuaca";
 
 /* =====================================================================
@@ -34,6 +35,9 @@ const RATE_LIMIT_MS = 10 * 60 * 1000;
 
 /** Event dianggap urgent kalau mulai dalam 5 menit ke depan. */
 const CALENDAR_URGENT_MS = 5 * 60 * 1000;
+
+/** Tugas dianggap urgent kalau deadline-nya tinggal 3 jam. */
+const TUGAS_URGENT_MS = 3 * 60 * 60 * 1000;
 
 /* =====================================================================
    STATE — kapan terakhir kali benar-benar mendorong notifikasi.
@@ -58,7 +62,7 @@ let state = loadState();
    ===================================================================== */
 
 interface Candidate {
-    kind: "reminder" | "calendar";
+    kind: "reminder" | "calendar" | "tugas";
     id: string;
     /** Kalimat mentah yang dikirim ke AI core sebagai bahan, bukan hasil akhir. */
     context: string;
@@ -92,6 +96,21 @@ function checkCalendar(): { shouldNotify: boolean; candidates: Candidate[] } {
         context:
             `Jadwal "${e.title}" ${jarakWaktu(e.startAt)}` +
             (e.location ? ` di ${e.location}` : "") + "."
+    }));
+
+    return { shouldNotify: candidates.length > 0, candidates };
+}
+
+function checkTugas(): { shouldNotify: boolean; candidates: Candidate[] } {
+    const items: Tugas[] = tugasPerluDiingatkan();
+
+    const candidates: Candidate[] = items.map(t => ({
+        kind: "tugas",
+        id: t.id,
+        urgent: t.deadline - Date.now() <= TUGAS_URGENT_MS,
+        context: t.deadline <= Date.now()
+            ? `Deadline tugas "${namaTugas(t)}" sudah lewat (${jarakWaktu(t.deadline)}) dan belum ditandai selesai. Tanyakan sudah dikumpul atau belum.`
+            : `Tugas "${namaTugas(t)}" deadline-nya ${formatWaktu(new Date(t.deadline))} (${jarakWaktu(t.deadline)}).`
     }));
 
     return { shouldNotify: candidates.length > 0, candidates };
@@ -213,6 +232,10 @@ export async function bahanSapaPagi(sekarang = new Date()): Promise<Candidate[]>
         bahan.push({ kind: "reminder", id: r.id, urgent: false,
             context: `Pengingat hari ini: "${r.text}" jam ${jamMenit(new Date(r.dueAt))}.` });
     }
+    for (const t of listTugas().filter(t => t.deadline >= sekarang.getTime() && t.deadline < besok.getTime())) {
+        bahan.push({ kind: "tugas", id: t.id, urgent: false,
+            context: `Deadline tugas hari ini: "${namaTugas(t)}" jam ${jamMenit(new Date(t.deadline))}.` });
+    }
     if (settings.kota) {
         try {
             const data = await ambilCuaca(settings.kota);
@@ -268,7 +291,7 @@ async function runCycle(): Promise<void> {
         const reminderResult = checkReminder();
         const calendarResult = checkCalendar();
 
-        const candidates = [...reminderResult.candidates, ...calendarResult.candidates];
+        const candidates = [...reminderResult.candidates, ...calendarResult.candidates, ...checkTugas().candidates];
 
         if (candidates.length === 0) return;
 
@@ -290,6 +313,7 @@ async function runCycle(): Promise<void> {
 
         for (const c of candidates) {
             if (c.kind === "reminder") markReminderNotified(c.id);
+            else if (c.kind === "tugas") tandaiDiingatkan(c.id, now);
             else markEventNotified(c.id);
         }
 
